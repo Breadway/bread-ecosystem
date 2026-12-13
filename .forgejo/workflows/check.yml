@@ -65,6 +65,9 @@ jobs:
       - name: shared CI target cache locking
         run: cd "$ECO_CHECK_SRC" && bash ci/test-build-lock.sh
 
+      - name: shared CI target copyback decision
+        run: cd "$ECO_CHECK_SRC" && bash ci/test-build-copyback.sh
+
       - name: breadbug symbol publisher
         run: cd "$ECO_CHECK_SRC" && bash scripts/test-publish-symbols.sh
 
