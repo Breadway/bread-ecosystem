@@ -35,7 +35,14 @@ fi
 # artifacts; subdirectories are cargo's own bookkeeping.
 for profile in "$SRC"/*/; do
     profile="${profile%/}"
-    [ -d "$profile/deps" ] || continue
+    # A cargo profile directory normally has deps/. The host cache lease can
+    # prune deps/ while keeping the binaries, so a directory with an
+    # executable top-level file counts too (INFRA-447). Anything else is
+    # skipped, as before.
+    if [ ! -d "$profile/deps" ] && \
+        [ -z "$(find "$profile" -maxdepth 1 -type f -perm -u+x -print -quit)" ]; then
+        continue
+    fi
     name="${profile##*/}"
     mkdir -p "$DEST/$name"
     find "$profile" -maxdepth 1 -type f -exec cp -a -t "$DEST/$name/" {} +
