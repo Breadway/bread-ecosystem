@@ -1,0 +1,17 @@
+[package]
+name = "bread-session"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Keep Kitty terminal windows across desktop sessions"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+dirs.workspace = true
+uuid = { version = "1", features = ["v4"] }
+fs2 = "0.4"
+tempfile = "3"

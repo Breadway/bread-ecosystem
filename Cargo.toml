@@ -1,5 +1,5 @@
 [workspace]
-members = ["bakery", "bread-theme", "bread-palette-extract", "bread-utils", "bread-onnx", "bread-screenshots", "bread-capture", "bread-app", "bread-polkit", "bread-launcher"]
+members = ["bakery", "bread-theme", "bread-palette-extract", "bread-utils", "bread-onnx", "bread-screenshots", "bread-capture", "bread-app", "bread-polkit", "bread-launcher", "bread-session"]
 resolver = "2"
 
 [workspace.package]
