@@ -1,0 +1,86 @@
+name: check
+
+# GitHub-hosted edition of the former Forgejo check (INFRA-327): same
+# lint-pin, script-regression, fmt, clippy (default/gtk/extract) and
+# test steps on ubuntu-latest, with the pinned Rust 1.96.0 toolchain
+# (matching the hestia host). actions/checkout replaces the manual
+# detached-SHA bootstrap; steps run at the repo root.
+# The gtk feature pass needs the GTK4/Adwaita dev packages that are
+# preinstalled on the hestia host.
+on:
+  push:
+    branches: ['feature/**', 'fix/**', 'main']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: GTK dev packages
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq libgtk-4-dev libadwaita-1-dev
+
+      - uses: dtolnay/rust-toolchain@1.96.0
+        with:
+          components: clippy, rustfmt
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: lint git.breadway.dev dependency pins
+        run: bash scripts/lint-pins.sh
+
+      - name: ci checkout helper regression
+        run: bash scripts/test-ci-checkout.sh
+
+      - name: promotion gate regression
+        run: bash scripts/test-check-promotion.sh
+
+      - name: main-trigger checkout workflow regression
+        run: bash scripts/test-main-checkout-workflows.sh
+
+      - name: shared CI target cache locking
+        run: bash ci/test-build-lock.sh
+
+      - name: shared CI artifact copy
+        run: bash ci/test-copy-artifacts.sh
+
+      - name: breadbug symbol publisher
+        run: bash scripts/test-publish-symbols.sh
+
+      - name: dev-deps script regression
+        run: bash scripts/test-dev-deps.sh
+
+      - name: fmt
+        run: cargo fmt --all -- --check
+
+      - name: clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: clippy (gtk)
+        run: cargo clippy --workspace --all-targets --locked --features gtk -- -D warnings
+
+      - name: clippy (extract)
+        run: cargo clippy --workspace --all-targets --locked --features extract -- -D warnings
+
+      - name: test
+        run: cargo test --workspace --locked
+
+      - name: panic abort consumer regression
+        run: python3 bread-utils/tests/panic_abort.py
+
+      - name: test (gtk)
+        run: cargo test --workspace --locked --features gtk
+
+      - name: test (extract)
+        run: cargo test --workspace --locked --features extract
+
+      - name: build --locked (extract)
+        run: cargo build --workspace --locked --features extract
