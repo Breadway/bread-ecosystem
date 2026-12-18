@@ -21,6 +21,24 @@ jobs:
         run: |
           set -euo pipefail
           VERSION="${GITHUB_REF_NAME#v}"
+          # Credential preflight: run 312 built successfully and only then
+          # failed with HTTP 401 on the publish PUT, because the
+          # REGISTRY_TOKEN value on this repo was no longer accepted. Check
+          # the token before paying for a full pacman upgrade and build, and
+          # name the remedy in the failure so a v* tag cannot quietly ship
+          # an empty pacman channel.
+          if [[ -z "${PUBLISH_TOKEN:-}" ]]; then
+            echo "::error title=REGISTRY_TOKEN missing::The REGISTRY_TOKEN secret is not set on this repository. Create a token scoped write:package for the Breadway owner, store it as the REGISTRY_TOKEN Actions secret, and rerun this tag. Nothing was published to the pacman channel."
+            exit 1
+          fi
+          preflight_code=$(curl -sS -o /tmp/registry-preflight.body -w '%{http_code}' \
+            -H "Authorization: token ${PUBLISH_TOKEN}" \
+            "https://git.breadway.dev/api/v1/user")
+          if [[ "${preflight_code}" != "200" ]]; then
+            echo "::error title=REGISTRY_TOKEN rejected::Registry credential check returned HTTP ${preflight_code} before any build. The REGISTRY_TOKEN secret value is expired or revoked: rotate it (token scoped write:package for the Breadway owner), update the secret on this repository, and rerun this tag. Nothing was published to the pacman channel."
+            cat /tmp/registry-preflight.body
+            exit 1
+          fi
           pacman -Syu --noconfirm base-devel git rust cargo
           useradd -m builder
           git config --global --add safe.directory '*'
@@ -41,8 +59,34 @@ jobs:
           # --nocheck: packaging builds the artifact; tests belong in a CI job.
           su builder -c "cd /home/builder/src/packaging/arch && makepkg -f --noconfirm --nocheck"
           PKG=$(find /home/builder/src/packaging/arch -name '*.pkg.tar.zst' | head -1)
-          curl -fsS -X PUT \
+          if [[ -z "${PKG}" ]]; then
+            echo "::error title=Package artifact missing::makepkg finished without producing a .pkg.tar.zst file. Nothing was published to the pacman channel."
+            exit 1
+          fi
+          upload_code=$(curl -sS -o /tmp/package-upload.body -w '%{http_code}' -X PUT \
             -H "Authorization: token ${PUBLISH_TOKEN}" \
             -H "Content-Type: application/octet-stream" \
             --data-binary "@${PKG}" \
-            "https://git.breadway.dev/api/packages/Breadway/arch/os"
+            "https://git.breadway.dev/api/packages/Breadway/arch/os")
+          case "${upload_code}" in
+            200|201|204|409)
+              echo "package upload accepted for ${PKG} (HTTP ${upload_code})"
+              ;;
+            *)
+              echo "::error title=Package upload failed::Registry returned HTTP ${upload_code} for ${PKG}. This usually means REGISTRY_TOKEN is rejected or lacks write:package scope: rotate the token, update the secret on this repository, and rerun this tag. Nothing was published to the pacman channel for v${VERSION}."
+              cat /tmp/package-upload.body
+              exit 1
+              ;;
+          esac
+          # Postpublish verification: an accepted upload status is not proof
+          # that this tag reached the pacman channel. Read the exact package
+          # version back from the registry and fail if it is absent.
+          verify_code=$(curl -sS -o /tmp/package-verify.body -w '%{http_code}' \
+            -H "Authorization: token ${PUBLISH_TOKEN}" \
+            "https://git.breadway.dev/api/v1/packages/Breadway/arch/bakery/${VERSION}-1")
+          if [[ "${verify_code}" != "200" ]]; then
+            echo "::error title=Publish verification failed::Upload returned HTTP ${upload_code} but reading bakery ${VERSION}-1 back from the registry returned HTTP ${verify_code}. Treat this tag as unpublished on the pacman channel, investigate the registry, and rerun after repair."
+            cat /tmp/package-verify.body
+            exit 1
+          fi
+          echo "verified bakery ${VERSION}-1 is present in the arch registry"
