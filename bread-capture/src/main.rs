@@ -117,10 +117,19 @@ const TARGETS: &[(&str, &[(&str, &str)])] = &[
     (
         "breadhelp",
         &[
+            // Canonical view names from breadhelp's redesigned
+            // `screenshot::KNOWN_VIEWS` (home, keybinds, guides, fix,
+            // search, setup). The pre-redesign names learn, ask, and
+            // troubleshoot-wizard still work in breadhelp as aliases, but
+            // capturing through them would duplicate guides, search, and
+            // fix under stale filenames and would never capture the
+            // keybinds view or the first-run setup view at all.
             ("home", "home.png"),
-            ("learn", "learn.png"),
-            ("ask", "ask.png"),
-            ("troubleshoot-wizard", "troubleshoot-wizard.png"),
+            ("keybinds", "keybinds.png"),
+            ("guides", "guides.png"),
+            ("fix", "fix.png"),
+            ("search", "search.png"),
+            ("setup", "setup.png"),
         ],
     ),
     (
@@ -337,4 +346,52 @@ fn main() -> Result<ExitCode> {
     } else {
         ExitCode::SUCCESS
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn targets_for(app: &str) -> &'static [(&'static str, &'static str)] {
+        TARGETS
+            .iter()
+            .find(|(name, _)| *name == app)
+            .map(|(_, views)| *views)
+            .expect("app present in TARGETS")
+    }
+
+    /// ECO-96: bread-capture must ask breadhelp for its redesigned
+    /// canonical views, in breadhelp KNOWN_VIEWS order, so the keybinds
+    /// view (what Super+/ opens) and the first-run setup view are actually
+    /// captured instead of only the alias names.
+    #[test]
+    fn breadhelp_views_match_the_redesign() {
+        let views: Vec<(&str, &str)> = targets_for("breadhelp").to_vec();
+        assert_eq!(
+            views,
+            vec![
+                ("home", "home.png"),
+                ("keybinds", "keybinds.png"),
+                ("guides", "guides.png"),
+                ("fix", "fix.png"),
+                ("search", "search.png"),
+                ("setup", "setup.png"),
+            ]
+        );
+    }
+
+    /// Every target follows the house convention documented on TARGETS:
+    /// plain filenames with no app prefix, one `<view>.png` per view.
+    #[test]
+    fn every_filename_is_its_view_name() {
+        for (app, views) in TARGETS {
+            for (view, filename) in *views {
+                assert_eq!(
+                    *filename,
+                    format!("{view}.png"),
+                    "{app}: filename for view {view}"
+                );
+            }
+        }
+    }
 }
