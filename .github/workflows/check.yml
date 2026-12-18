@@ -34,7 +34,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libgtk-4-dev libadwaita-1-dev
+          sudo apt-get install -y -qq libgtk-4-dev libadwaita-1-dev libgtk4-layer-shell-dev
 
       - uses: dtolnay/rust-toolchain@1.96.0
         with:
