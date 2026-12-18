@@ -26,19 +26,44 @@ jobs:
           # REGISTRY_TOKEN value on this repo was no longer accepted. Check
           # the token before paying for a full pacman upgrade and build, and
           # name the remedy in the failure so a v* tag cannot quietly ship
-          # an empty pacman channel.
+          # an empty pacman channel. The preflight read targets the package
+          # registry itself, the one scope the instructed write:package
+          # token is guaranteed to hold. It must not call /api/v1/user:
+          # that endpoint needs the read:user scope, which a write:package
+          # only token does not have, so following those instructions here
+          # would fail every run with HTTP 403 no matter how healthy the
+          # registry credential is.
           if [[ -z "${PUBLISH_TOKEN:-}" ]]; then
             echo "::error title=REGISTRY_TOKEN missing::The REGISTRY_TOKEN secret is not set on this repository. Create a token scoped write:package for the Breadway owner, store it as the REGISTRY_TOKEN Actions secret, and rerun this tag. Nothing was published to the pacman channel."
             exit 1
           fi
           preflight_code=$(curl -sS -o /tmp/registry-preflight.body -w '%{http_code}' \
             -H "Authorization: token ${PUBLISH_TOKEN}" \
-            "https://git.breadway.dev/api/v1/user")
-          if [[ "${preflight_code}" != "200" ]]; then
-            echo "::error title=REGISTRY_TOKEN rejected::Registry credential check returned HTTP ${preflight_code} before any build. The REGISTRY_TOKEN secret value is expired or revoked: rotate it (token scoped write:package for the Breadway owner), update the secret on this repository, and rerun this tag. Nothing was published to the pacman channel."
-            cat /tmp/registry-preflight.body
-            exit 1
-          fi
+            "https://git.breadway.dev/api/v1/packages/Breadway/arch/bakery/${VERSION}-1")
+          case "${preflight_code}" in
+            200|404)
+              # 404 is the package-scoped success path for a tag that has
+              # not been published yet: the registry answered the package
+              # read, so the credential reached it. 200 means this exact
+              # version is already registered, as on a rerun.
+              echo "registry preflight accepted the credential (HTTP ${preflight_code} for bakery ${VERSION}-1)"
+              ;;
+            401)
+              echo "::error title=REGISTRY_TOKEN rejected::Registry credential check returned HTTP 401 before any build. HTTP 401 means the REGISTRY_TOKEN value itself was not accepted: it is expired or revoked. Rotate it (token scoped write:package for the Breadway owner), update the secret on this repository, and rerun this tag. Nothing was published to the pacman channel."
+              cat /tmp/registry-preflight.body
+              exit 1
+              ;;
+            403)
+              echo "::error title=REGISTRY_TOKEN scope rejected::Registry credential check returned HTTP 403 before any build. HTTP 403 means the token was accepted but lacks package scope: replace it with a token scoped write:package for the Breadway owner, update the secret on this repository, and rerun this tag. Nothing was published to the pacman channel."
+              cat /tmp/registry-preflight.body
+              exit 1
+              ;;
+            *)
+              echo "::error title=Registry preflight failed::Registry credential check returned unexpected HTTP ${preflight_code} before any build. Investigate the registry response below, repair the REGISTRY_TOKEN secret on this repository if needed, and rerun this tag. Nothing was published to the pacman channel."
+              cat /tmp/registry-preflight.body
+              exit 1
+              ;;
+          esac
           pacman -Syu --noconfirm base-devel git rust cargo
           useradd -m builder
           git config --global --add safe.directory '*'
