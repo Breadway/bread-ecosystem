@@ -12,9 +12,10 @@
 # end of each step into a multi-minute stall. Workflows only ever read
 #
 #   - target/<profile>/<binary>: the artifacts (every product), and
-#   - target/release/build/<crate>-<hash>/out/: build-script output
-#     (breadsearch takes ONNX Runtime's LICENSE and ThirdPartyNotices.txt
-#     from breadmill's),
+#   - target/<profile>/build/<crate>-<hash>/out/ (older cargo) and
+#     target/<profile>/build/<crate>/<hash>/out/ (cargo 1.100):
+#     build-script output (breadsearch takes ONNX Runtime's LICENSE and
+#     ThirdPartyNotices.txt from breadmill's),
 #
 # so that is what gets copied. Steps that need more read /cargo-target
 # inside the container (breadsearch's check does), or set
@@ -48,7 +49,11 @@ for profile in "$SRC"/*/; do
     find "$profile" -maxdepth 1 -type f -exec cp -a -t "$DEST/$name/" {} +
 done
 
-for out in "$SRC"/release/build/*/out; do
+# Build-script output sits at build/<crate>-<hash>/out in older cargo
+# and at build/<crate>/<hash>/out in cargo 1.100 (ECO-134). Match both
+# layouts for every profile, copying only the out/ directories
+# themselves and preserving their paths under the destination.
+for out in "$SRC"/*/build/*/out "$SRC"/*/build/*/*/out; do
     [ -d "$out" ] || continue
     rel="${out#"$SRC"/}"
     mkdir -p "$DEST/$rel"
