@@ -182,7 +182,9 @@ pub fn load(force_refresh: bool, track: Track) -> Result<Index> {
         match read_and_verify_cache(&cache_path, &sig_cache_path, track) {
             Ok(index) => return Ok(index),
             Err(err) => {
-                eprintln!("  warning: cached index.json failed verification ({err}), re-fetching…");
+                eprintln!(
+                    "  warning: cached index.json failed verification ({err:#}), re-fetching…"
+                );
             }
         }
     }
@@ -197,7 +199,7 @@ pub fn load(force_refresh: bool, track: Track) -> Result<Index> {
             match read_and_verify_cache(&cache_path, &sig_cache_path, track) {
                 Ok(index) => {
                     eprintln!(
-                        "  warning: could not refresh {track} index ({fetch_err}), \
+                        "  warning: could not refresh {track} index ({fetch_err:#}), \
                          using possibly-stale cached index"
                     );
                     Ok(index)
@@ -279,10 +281,14 @@ pub fn fetch_binary(primary_url: &str, fallback_url: &str) -> Result<Vec<u8>> {
             eprintln!(
                 "  {}",
                 crate::ui::note(&format!(
-                    "primary URL failed ({primary_err}), trying GitHub fallback…"
+                    "primary URL failed ({primary_err:#}), trying GitHub fallback…"
                 ))
             );
-            fetch_bytes(fallback_url).context("both primary and GitHub fallback failed")
+            fetch_bytes(fallback_url).with_context(|| {
+                format!(
+                    "primary source failed ({primary_err:#}), and the GitHub fallback also failed"
+                )
+            })
         }
     }
 }
@@ -365,10 +371,10 @@ fn http_agent() -> ureq::Agent {
 
 fn fetch_bytes(url: &str) -> Result<Vec<u8>> {
     use std::io::{IsTerminal, Read};
-    let resp = http_agent()
-        .get(url)
-        .call()
-        .map_err(|e| anyhow::anyhow!("{e}"))?;
+    // Keep the ureq error (and its rustls source, e.g. UnknownIssuer)
+    // in the anyhow chain instead of flattening it to a string, so
+    // callers printing the chain with `{err:#}` show the real cause.
+    let resp = http_agent().get(url).call().map_err(anyhow::Error::from)?;
     let status = resp.status();
     if status != 200 {
         bail!("HTTP {status} from {url}");
