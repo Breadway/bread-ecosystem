@@ -427,8 +427,8 @@ mod tests {
     }
 
     /// Run `f` with `XDG_CACHE_HOME` pointed at a fresh temp dir (so
-    /// [`palette_cache_dir`]/[`dirs::cache_dir`] and pywal's own
-    /// `~/.cache/wal/colors.json` fallback both resolve under it), guarded
+    /// [`palette_cache_dir`]/[`dirs::cache_dir`] and any legacy
+    /// `~/.cache/wal/colors.json` fixture both resolve under it), guarded
     /// by [`XDG_CACHE_HOME_LOCK`] so parallel tests can't race the env var.
     fn with_cache_home<T>(f: impl FnOnce(&Path) -> T) -> T {
         let _lock = lock_xdg_cache_home();
