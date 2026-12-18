@@ -8,6 +8,23 @@ description = "Shared ONNX Runtime plumbing for the bread ecosystem: session bui
 repository = "https://git.breadway.dev/Breadway/bread-ecosystem"
 keywords = ["onnx", "onnxruntime", "ml", "embeddings"]
 
+# Execution provider construction is opt-in (ECO-78). Each feature below
+# forwards to the matching ort feature, and provider.rs only references an
+# ort execution provider type when the corresponding bread-onnx feature is
+# enabled. A consumer that enables none of these gets a CPU-only crate: any
+# non-CPU Provider it still requests resolves to a loud CPU fallback instead
+# of referencing an ort feature the consumer deliberately left disabled.
+# Consumers must enable the bread-onnx feature itself (for example
+# bread-onnx = { ..., features = ["migraphx"] }); enabling ort/migraphx alone
+# does not turn on dispatch for Provider::MiGraphX in this crate.
+[features]
+default = []
+migraphx = ["ort/migraphx"]
+cuda = ["ort/cuda"]
+openvino = ["ort/openvino"]
+vitis = ["ort/vitis"]
+full = ["migraphx", "cuda", "openvino", "vitis"]
+
 [dependencies]
 bread-utils = { path = "../bread-utils" }
 # Left at default-features = false, with no api-XX/download-binaries/
