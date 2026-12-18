@@ -15,6 +15,17 @@
 //! embed.rs::rocm_session` already got this right; this module promotes
 //! that provider choice (and the loud logging around it) to the shared
 //! crate so it can't silently regress in any consumer again.
+//!
+//! Provider construction is feature gated (ECO-78): this crate only
+//! references an `ort` execution provider type when the matching bread-onnx
+//! feature (`migraphx`, `cuda`, `openvino`, or `vitis`) is enabled. A CPU
+//! only consumer therefore never depends on ort features it deliberately
+//! left disabled. Requesting a non-CPU provider whose feature is not
+//! compiled in resolves to a loud CPU fallback in
+//! [`Provider::to_dispatch`], mirroring the fallback `breadmill` applies
+//! when a backend was not compiled into its binary, and
+//! [`crate::session::build_session`] treats that fallback as the trailing
+//! CPU dispatch rather than appending a second one.
 
 use std::path::PathBuf;
 
@@ -73,39 +84,113 @@ impl Provider {
         }
     }
 
+    /// Whether this provider's ort dispatch can be constructed in the
+    /// current build. CPU always can; every other provider needs its
+    /// matching bread-onnx feature (see the module doc).
+    fn compiled_in(&self) -> bool {
+        match self {
+            Provider::Cpu => true,
+            Provider::MiGraphX { .. } => cfg!(feature = "migraphx"),
+            Provider::Cuda { .. } => cfg!(feature = "cuda"),
+            Provider::OpenVino { .. } => cfg!(feature = "openvino"),
+            Provider::Vitis { .. } => cfg!(feature = "vitis"),
+        }
+    }
+
+    /// Whether [`Provider::to_dispatch`] for this provider yields a CPU
+    /// dispatch: either CPU was requested, or a non-CPU provider without
+    /// its feature compiled in falls back to CPU. Session building uses
+    /// this to avoid appending a second trailing CPU dispatch behind an
+    /// explicit fallback.
+    pub(crate) fn resolves_to_cpu(&self) -> bool {
+        matches!(self, Provider::Cpu) || !self.compiled_in()
+    }
+
+    /// Loud CPU fallback for a provider whose bread-onnx feature is not
+    /// enabled in this build. `feature` is the feature name the consumer
+    /// must enable on bread-onnx (not on ort directly) to get the real
+    /// dispatch.
+    #[allow(dead_code)] // unreachable only when every provider feature is on
+    fn cpu_fallback(
+        &self,
+        feature: &'static str,
+    ) -> anyhow::Result<ort::ep::ExecutionProviderDispatch> {
+        tracing::error!(
+            "bread-onnx: {} was requested but the {} feature is not compiled into this \
+             build; falling back to CPU. Rebuild the consuming binary with the bread-onnx \
+             {} feature enabled to use this provider",
+            self.name(),
+            feature,
+            feature
+        );
+        Ok(ort::ep::CPU::default().build())
+    }
+
     pub(crate) fn to_dispatch(&self) -> anyhow::Result<ort::ep::ExecutionProviderDispatch> {
         Ok(match self {
             Provider::Cpu => ort::ep::CPU::default().build(),
             Provider::MiGraphX { device_id } => {
-                ensure_migraphx_cache_path_default()?;
-                ort::ep::MIGraphX::default()
-                    .with_device_id(*device_id)
-                    .build()
+                #[cfg(feature = "migraphx")]
+                {
+                    ensure_migraphx_cache_path_default()?;
+                    ort::ep::MIGraphX::default()
+                        .with_device_id(*device_id)
+                        .build()
+                }
+                #[cfg(not(feature = "migraphx"))]
+                {
+                    let _ = device_id;
+                    self.cpu_fallback("migraphx")?
+                }
             }
             Provider::Cuda { device_id } => {
-                ort::ep::CUDA::default().with_device_id(*device_id).build()
+                #[cfg(feature = "cuda")]
+                {
+                    ort::ep::CUDA::default().with_device_id(*device_id).build()
+                }
+                #[cfg(not(feature = "cuda"))]
+                {
+                    let _ = device_id;
+                    self.cpu_fallback("cuda")?
+                }
             }
             Provider::OpenVino {
                 device_type,
                 cache_dir,
             } => {
-                std::fs::create_dir_all(cache_dir)?;
-                ort::ep::OpenVINO::default()
-                    .with_device_type(device_type.clone())
-                    .with_cache_dir(cache_dir.to_string_lossy())
-                    .build()
+                #[cfg(feature = "openvino")]
+                {
+                    std::fs::create_dir_all(cache_dir)?;
+                    ort::ep::OpenVINO::default()
+                        .with_device_type(device_type.clone())
+                        .with_cache_dir(cache_dir.to_string_lossy())
+                        .build()
+                }
+                #[cfg(not(feature = "openvino"))]
+                {
+                    let _ = (device_type, cache_dir);
+                    self.cpu_fallback("openvino")?
+                }
             }
             Provider::Vitis {
                 config_file,
                 cache_dir,
                 cache_key,
             } => {
-                std::fs::create_dir_all(cache_dir)?;
-                ort::ep::Vitis::default()
-                    .with_config_file(config_file.to_string_lossy())
-                    .with_cache_dir(cache_dir.to_string_lossy())
-                    .with_cache_key(cache_key.clone())
-                    .build()
+                #[cfg(feature = "vitis")]
+                {
+                    std::fs::create_dir_all(cache_dir)?;
+                    ort::ep::Vitis::default()
+                        .with_config_file(config_file.to_string_lossy())
+                        .with_cache_dir(cache_dir.to_string_lossy())
+                        .with_cache_key(cache_key.clone())
+                        .build()
+                }
+                #[cfg(not(feature = "vitis"))]
+                {
+                    let _ = (config_file, cache_dir, cache_key);
+                    self.cpu_fallback("vitis")?
+                }
             }
         })
     }
@@ -118,7 +203,10 @@ impl Provider {
     /// do, at their own startup).
     pub(crate) fn log_selection(&self) {
         tracing::info!("bread-onnx: requesting {} execution provider", self.name());
-        if !matches!(self, Provider::Cpu) {
+        // A provider that is not compiled in never reaches ONNX Runtime:
+        // to_dispatch logs the CPU fallback error for it instead, so the
+        // registration grep hint below would only mislead.
+        if !matches!(self, Provider::Cpu) && self.compiled_in() {
             tracing::info!(
                 "bread-onnx: check ONNX Runtime's own log output for \"Successfully registered \
                  `{}`\": if it's missing, the ONNX Runtime build in use wasn't compiled/shipped \
@@ -149,6 +237,7 @@ impl Provider {
 /// the caller hasn't already set one, so every consumer gets kernel-cache
 /// persistence for free instead of only the ones that remembered to
 /// configure it themselves.
+#[cfg(feature = "migraphx")]
 fn ensure_migraphx_cache_path_default() -> anyhow::Result<()> {
     if std::env::var_os("ORT_MIGRAPHX_MODEL_CACHE_PATH").is_some() {
         return Ok(());
@@ -165,4 +254,108 @@ fn ensure_migraphx_cache_path_default() -> anyhow::Result<()> {
     // `set_var` call, documented here rather than papered over.
     unsafe { std::env::set_var("ORT_MIGRAPHX_MODEL_CACHE_PATH", &dir) };
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn openvino(cache_dir: PathBuf) -> Provider {
+        Provider::OpenVino {
+            device_type: "GPU".to_string(),
+            cache_dir,
+        }
+    }
+
+    fn vitis(cache_dir: PathBuf) -> Provider {
+        Provider::Vitis {
+            config_file: PathBuf::from("vaip_config.json"),
+            cache_dir,
+            cache_key: "test-cache-key".to_string(),
+        }
+    }
+
+    #[test]
+    fn cpu_dispatch_builds_and_resolves_to_cpu() {
+        let cpu = Provider::Cpu;
+        assert!(cpu.resolves_to_cpu());
+        assert!(cpu.to_dispatch().is_ok());
+    }
+
+    /// Every provider whose feature is off must dispatch as CPU (the loud
+    /// fallback), must report itself as resolving to CPU so session
+    /// building does not append a second CPU dispatch, and must not touch
+    /// its cache directory. Compiled-in providers are covered by the
+    /// per-feature tests below.
+    #[test]
+    fn uncompiled_providers_fall_back_to_cpu() {
+        #[cfg(not(feature = "migraphx"))]
+        {
+            let p = Provider::MiGraphX { device_id: 0 };
+            assert!(p.resolves_to_cpu());
+            assert!(p.to_dispatch().is_ok());
+        }
+        #[cfg(not(feature = "cuda"))]
+        {
+            let p = Provider::Cuda { device_id: 0 };
+            assert!(p.resolves_to_cpu());
+            assert!(p.to_dispatch().is_ok());
+        }
+        #[cfg(not(feature = "openvino"))]
+        {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let cache_dir = dir.path().join("openvino-cache");
+            let p = openvino(cache_dir.clone());
+            assert!(p.resolves_to_cpu());
+            assert!(p.to_dispatch().is_ok());
+            assert!(!cache_dir.exists());
+        }
+        #[cfg(not(feature = "vitis"))]
+        {
+            let dir = tempfile::tempdir().expect("tempdir");
+            let cache_dir = dir.path().join("vitis-cache");
+            let p = vitis(cache_dir.clone());
+            assert!(p.resolves_to_cpu());
+            assert!(p.to_dispatch().is_ok());
+            assert!(!cache_dir.exists());
+        }
+    }
+
+    #[cfg(feature = "migraphx")]
+    #[test]
+    fn migraphx_dispatch_builds_when_compiled_in() {
+        let p = Provider::MiGraphX { device_id: 0 };
+        assert!(!p.resolves_to_cpu());
+        assert!(p.to_dispatch().is_ok());
+    }
+
+    #[cfg(feature = "cuda")]
+    #[test]
+    fn cuda_dispatch_builds_when_compiled_in() {
+        let p = Provider::Cuda { device_id: 0 };
+        assert!(!p.resolves_to_cpu());
+        assert!(p.to_dispatch().is_ok());
+    }
+
+    #[cfg(feature = "openvino")]
+    #[test]
+    fn openvino_dispatch_builds_when_compiled_in() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let cache_dir = dir.path().join("openvino-cache");
+        let p = openvino(cache_dir.clone());
+        assert!(!p.resolves_to_cpu());
+        assert!(p.to_dispatch().is_ok());
+        assert!(cache_dir.is_dir());
+    }
+
+    #[cfg(feature = "vitis")]
+    #[test]
+    fn vitis_dispatch_builds_when_compiled_in() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let cache_dir = dir.path().join("vitis-cache");
+        let p = vitis(cache_dir.clone());
+        assert!(!p.resolves_to_cpu());
+        assert!(p.to_dispatch().is_ok());
+        assert!(cache_dir.is_dir());
+    }
 }

@@ -16,7 +16,12 @@
 //! must do the same before calling [`session::build_session`].
 //!
 //! - [`provider`]: the [`provider::Provider`] enum and the
-//!   MIGraphX-not-ROCm default rationale.
+//!   MIGraphX-not-ROCm default rationale. Provider dispatch is opt-in: a
+//!   CPU-only build needs no provider features, and each non-CPU provider
+//!   (`migraphx`, `cuda`, `openvino`, `vitis`, or all of them via `full`)
+//!   is enabled as a bread-onnx feature that forwards to the matching ort
+//!   feature. A requested provider whose feature is off falls back to CPU
+//!   with a loud error log naming the feature to enable.
 //! - [`session`]: session construction with EP fallback + loud logging.
 //! - [`embedding`]: the shared tokenize → tensor → mean-pool → normalize
 //!   pipeline for BERT-family embedding models.

@@ -32,7 +32,10 @@ pub fn build_session(
         p.log_selection();
         dispatch.push(p.to_dispatch()?);
     }
-    if !providers.iter().any(|p| matches!(p, Provider::Cpu)) {
+    // resolves_to_cpu also covers a provider whose feature is not compiled
+    // in: its dispatch above is already the CPU fallback, so appending the
+    // implicit trailing CPU would only duplicate it (ECO-78).
+    if !providers.iter().any(|p| p.resolves_to_cpu()) {
         dispatch.push(Provider::Cpu.to_dispatch()?);
     }
 
