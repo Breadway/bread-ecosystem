@@ -14,7 +14,10 @@ trap 'rm -rf "${TEST_ROOT}"' EXIT
 SRC="${TEST_ROOT}/src"
 DEST="${TEST_ROOT}/dest"
 mkdir -p "${SRC}/release" "${SRC}/debug/deps" "${SRC}/junk" \
-    "${SRC}/release/build/crate-hash/out"
+    "${SRC}/release/build/crate-hash/out" \
+    "${SRC}/release/build/breadmill/9883fe6c1dbe4fb8/out" \
+    "${SRC}/release/build/breadmill/9883fe6c1dbe4fb8/outside" \
+    "${SRC}/debug/build/breadmill/9883fe6c1dbe4fb8/out"
 printf '#!/bin/sh\n' >"${SRC}/release/breadpad"
 chmod +x "${SRC}/release/breadpad"
 printf 'obj\n' >"${SRC}/release/breadpad.d"
@@ -23,6 +26,13 @@ printf 'bin\n' >"${SRC}/debug/tool"
 chmod +x "${SRC}/debug/tool"
 printf 'not a profile\n' >"${SRC}/junk/readme"
 printf 'license\n' >"${SRC}/release/build/crate-hash/out/LICENSE"
+# Cargo 1.100 layout: build/<crate>/<hash>/out (ECO-134). The sibling
+# build_script_build executable and outside/ directory must not be copied:
+# only the out/ directory itself is an artifact later steps read.
+printf 'license\n' >"${SRC}/release/build/breadmill/9883fe6c1dbe4fb8/out/LICENSE"
+printf 'bin\n' >"${SRC}/release/build/breadmill/9883fe6c1dbe4fb8/build_script_build"
+printf 'not output\n' >"${SRC}/release/build/breadmill/9883fe6c1dbe4fb8/outside/LICENSE"
+printf 'license\n' >"${SRC}/debug/build/breadmill/9883fe6c1dbe4fb8/out/LICENSE"
 
 bash "${SCRIPT_DIR}/copy-artifacts.sh" "${SRC}" "${DEST}"
 
@@ -31,6 +41,10 @@ bash "${SCRIPT_DIR}/copy-artifacts.sh" "${SRC}" "${DEST}"
 [ -x "${DEST}/debug/tool" ] || { echo "FAIL: debug binary not copied"; exit 1; }
 [ ! -e "${DEST}/debug/deps" ] || { echo "FAIL: debug/deps copied"; exit 1; }
 [ ! -e "${DEST}/junk" ] || { echo "FAIL: junk directory copied"; exit 1; }
+[ -f "${DEST}/release/build/breadmill/9883fe6c1dbe4fb8/out/LICENSE" ] || { echo "FAIL: cargo 1.100 nested build-script output not copied"; exit 1; }
+[ -f "${DEST}/debug/build/breadmill/9883fe6c1dbe4fb8/out/LICENSE" ] || { echo "FAIL: debug cargo 1.100 nested build-script output not copied"; exit 1; }
+[ ! -e "${DEST}/release/build/breadmill/9883fe6c1dbe4fb8/build_script_build" ] || { echo "FAIL: build script executable copied"; exit 1; }
+[ ! -e "${DEST}/release/build/breadmill/9883fe6c1dbe4fb8/outside" ] || { echo "FAIL: non-out build subdirectory copied"; exit 1; }
 # Pinned heuristic: any directory with an executable top-level file is treated
 # as a profile. That is the price of not depending on deps/, which the cache
 # lease can prune. A non-executable junk file stays skipped (asserted above).
