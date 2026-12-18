@@ -20,7 +20,11 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:
+      # Full history: the checkout regression scripts rev-parse a pinned
+      # helper commit (c6442cab) that a shallow clone does not contain.
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: GTK dev packages
         run: |
