@@ -51,7 +51,9 @@ copyback.
 
 `build.sh` copies only the workflow artifacts out of `/cargo-target` back into
 the checkout's `target/` (see `copy-artifacts.sh`: each profile's top-level
-files plus `release/build/*/out`) inside the same container run and before the
+files plus build-script `out/` directories under both the legacy
+`build/<crate>-<hash>/out` and cargo 1.100 `build/<crate>/<hash>/out`
+layouts) inside the same container run and before the
 lease is released. Workflows that copy `src/target/release` therefore keep
 working; the off-root directory is the source of truth and the copyback is the
 release artifact path. `BREAD_CI_COPY_TARGET=all` restores the old full copy.

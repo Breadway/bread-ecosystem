@@ -27,6 +27,13 @@ with tempfile.TemporaryDirectory(prefix="bug-abort-") as scratch:
         f'bread-utils = {{ path = {json.dumps(str(ROOT / "bread-utils"))}, '
         'features = ["bread-client"] }\n[profile.dev]\npanic = "abort"\n'
     )
+    # Seed the fixture with the workspace lockfile. A fresh offline
+    # resolution cannot select pin-project-lite 0.2.17: that version is
+    # yanked on crates.io, and yanked versions are usable only when
+    # already locked, which is how the workspace build compiles them.
+    # Without the seed the fixture resolution fails before building
+    # (ECO-133). Cargo adds the fixture package itself to the copy.
+    (work / "Cargo.lock").write_bytes((ROOT / "Cargo.lock").read_bytes())
     (work / "src/main.rs").write_text(
         'fn main() {\n'
         '    assert!(cfg!(panic = "abort"));\n'

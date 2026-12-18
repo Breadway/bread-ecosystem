@@ -268,8 +268,11 @@ tag time instead of leaving a hole in the stable index.
             "${REPO}" "${PKG}" "${GITHUB_REF_NAME}" "${COMMIT}"
 ```
 
-(`bread` checks out into `$BREAD_CI_JOB_DIR/src`, and `bread-ecosystem`
-itself runs `src/scripts/check-promotion.sh` from its own checkout.)
+(`bread` checks out into `$BREAD_CI_JOB_DIR/src`. The in-repo products
+(bakery, bread-theme) must use this same pattern and run the gate from a
+clone of `bread-ecosystem` main, never from `src/scripts/check-promotion.sh`
+inside the tag checkout: recorded promotion overrides live on main and must
+be able to name the tagged commit, which a tag checkout cannot contain.)
 
 The gate script has a regression suite: `bash
 scripts/test-check-promotion.sh`.

@@ -182,7 +182,9 @@ pub fn load(force_refresh: bool, track: Track) -> Result<Index> {
         match read_and_verify_cache(&cache_path, &sig_cache_path, track) {
             Ok(index) => return Ok(index),
             Err(err) => {
-                eprintln!("  warning: cached index.json failed verification ({err}), re-fetching…");
+                eprintln!(
+                    "  warning: cached index.json failed verification ({err:#}), re-fetching…"
+                );
             }
         }
     }
@@ -197,7 +199,7 @@ pub fn load(force_refresh: bool, track: Track) -> Result<Index> {
             match read_and_verify_cache(&cache_path, &sig_cache_path, track) {
                 Ok(index) => {
                     eprintln!(
-                        "  warning: could not refresh {track} index ({fetch_err}), \
+                        "  warning: could not refresh {track} index ({fetch_err:#}), \
                          using possibly-stale cached index"
                     );
                     Ok(index)
@@ -279,10 +281,14 @@ pub fn fetch_binary(primary_url: &str, fallback_url: &str) -> Result<Vec<u8>> {
             eprintln!(
                 "  {}",
                 crate::ui::note(&format!(
-                    "primary URL failed ({primary_err}), trying GitHub fallback…"
+                    "primary URL failed ({primary_err:#}), trying GitHub fallback…"
                 ))
             );
-            fetch_bytes(fallback_url).context("both primary and GitHub fallback failed")
+            fetch_bytes(fallback_url).with_context(|| {
+                format!(
+                    "primary source failed ({primary_err:#}), and the GitHub fallback also failed"
+                )
+            })
         }
     }
 }
@@ -297,9 +303,78 @@ const MAX_RESPONSE_BYTES: u64 = 256 * 1024 * 1024;
 const PROGRESS_THROTTLE: Duration = Duration::from_millis(100);
 const CHUNK_SIZE: usize = 64 * 1024;
 
+/// Build the trust store for bakery's HTTPS client: the bundled Mozilla
+/// roots (`webpki-roots`, the same set ureq uses by default) plus every
+/// parsable root from the operating system trust store
+/// (`rustls-native-certs`).
+///
+/// This is deliberately not ureq's `native-certs` feature: in ureq 2.12
+/// that feature makes rustls replace the bundled roots with the system
+/// store instead of adding to them (its `root_certs()` in rtls.rs starts
+/// from an empty store when the feature is enabled, and only uses the
+/// bundled roots when it is not). On a system with an empty or missing
+/// native store that would break all TLS. Combining both sets here keeps
+/// the bundled fallback, so verification keeps working with no system
+/// store, and also trusts locally installed interception or enterprise
+/// CAs that curl and the browser already accept. TLS verification stays
+/// enabled either way (BSSS-001).
+fn combined_root_store(
+    native_certs: impl IntoIterator<Item = rustls::pki_types::CertificateDer<'static>>,
+) -> rustls::RootCertStore {
+    let mut roots = rustls::RootCertStore {
+        roots: webpki_roots::TLS_SERVER_ROOTS.to_vec(),
+    };
+    let (valid, invalid) = roots.add_parsable_certificates(native_certs);
+    if valid == 0 && invalid > 0 {
+        eprintln!(
+            "  warning: no parsable certificates in the system trust store, \
+             using bundled roots only"
+        );
+    }
+    roots
+}
+
+/// The shared HTTPS agent for all bakery fetches, verifying against
+/// [`combined_root_store`]. Built once per process: loading the system
+/// store reads and parses a few hundred certificates from disk.
+fn http_agent() -> ureq::Agent {
+    static AGENT: std::sync::OnceLock<ureq::Agent> = std::sync::OnceLock::new();
+    AGENT
+        .get_or_init(|| {
+            let native_certs = match rustls_native_certs::load_native_certs() {
+                Ok(certs) => certs,
+                Err(err) => {
+                    eprintln!(
+                        "  warning: could not load the system trust store ({err}), \
+                         using bundled roots only"
+                    );
+                    Vec::new()
+                }
+            };
+            // Mirror ureq's own default rustls config (ring provider,
+            // TLS 1.2 and 1.3, no client auth) with our combined roots,
+            // since ureq's `native-certs` feature would replace the
+            // bundled roots rather than add to them.
+            let tls_config = rustls::ClientConfig::builder_with_provider(
+                rustls::crypto::ring::default_provider().into(),
+            )
+            .with_protocol_versions(&[&rustls::version::TLS12, &rustls::version::TLS13])
+            .expect("the ring provider supports TLS 1.2 and 1.3")
+            .with_root_certificates(combined_root_store(native_certs))
+            .with_no_client_auth();
+            ureq::builder()
+                .tls_config(std::sync::Arc::new(tls_config))
+                .build()
+        })
+        .clone()
+}
+
 fn fetch_bytes(url: &str) -> Result<Vec<u8>> {
     use std::io::{IsTerminal, Read};
-    let resp = ureq::get(url).call().map_err(|e| anyhow::anyhow!("{e}"))?;
+    // Keep the ureq error (and its rustls source, e.g. UnknownIssuer)
+    // in the anyhow chain instead of flattening it to a string, so
+    // callers printing the chain with `{err:#}` show the real cause.
+    let resp = http_agent().get(url).call().map_err(anyhow::Error::from)?;
     let status = resp.status();
     if status != 200 {
         bail!("HTTP {status} from {url}");
@@ -464,5 +539,36 @@ znmVfINB4jFDR2a4wuY8rOKlUBeSDOFjMkHYDXV3vxvAjK+r4V12ae9ZRQkfVtQ1YIEmFXbnJfbxywg+
         assert_eq!(restored.license_file_sha256.as_deref(), Some("abc123"));
         assert_eq!(restored.desktop_file.as_deref(), Some("breadhelp.desktop"));
         assert_eq!(restored.desktop_file_sha256.as_deref(), Some("def456"));
+    }
+
+    #[test]
+    fn combined_root_store_keeps_bundled_roots_with_empty_native_store() {
+        // Regression guard for ECO-127: dropping the bundled roots when
+        // the system store is empty (what ureq's `native-certs` feature
+        // does) would break all TLS on such systems.
+        let store = combined_root_store(std::iter::empty());
+        assert_eq!(store.len(), webpki_roots::TLS_SERVER_ROOTS.len());
+        assert!(!store.is_empty());
+    }
+
+    #[test]
+    fn combined_root_store_adds_native_certs_on_top_of_bundled_roots() {
+        let native_certs = match rustls_native_certs::load_native_certs() {
+            Ok(certs) if !certs.is_empty() => certs,
+            // No usable system store on this host: nothing to combine.
+            _ => return,
+        };
+        // Count how many native certs parse into trust anchors alone.
+        let mut native_only = rustls::RootCertStore::empty();
+        let (native_valid, _) = native_only.add_parsable_certificates(native_certs.iter().cloned());
+        if native_valid == 0 {
+            return;
+        }
+        let combined = combined_root_store(native_certs);
+        assert_eq!(
+            combined.len(),
+            webpki_roots::TLS_SERVER_ROOTS.len() + native_valid,
+            "combined store must hold the bundled roots plus the parsable native certs"
+        );
     }
 }

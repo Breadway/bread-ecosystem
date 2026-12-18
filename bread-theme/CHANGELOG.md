@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- ECO-35: stop reading `~/.cache/wal/colors.json` as a palette fallback and
+  remove the unused `wal_cache_path` and `write_wal_cache` APIs. Keep wal-shaped
+  JSON imports and `wal_cache_json` for the bread cache and third-party templates.
+  Release gate cleared on consumer evidence: BOS v0.6.3 (2026-11-12) ships the
+  bread-owned skel palette cache with no wal cache, and breadpaper v0.2.1
+  (2026-11-11) writes the global palette through bread-theme v0.8.0.
+
 ## 0.8.0
 
 Epic PYWAL (ECO-29..33): removes the `wal`/ImageMagick subprocess dependency
