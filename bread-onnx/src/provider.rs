@@ -21,11 +21,13 @@
 //! feature (`migraphx`, `cuda`, `openvino`, or `vitis`) is enabled. A CPU
 //! only consumer therefore never depends on ort features it deliberately
 //! left disabled. Requesting a non-CPU provider whose feature is not
-//! compiled in resolves to a loud CPU fallback in
-//! [`Provider::to_dispatch`], mirroring the fallback `breadmill` applies
-//! when a backend was not compiled into its binary, and
-//! [`crate::session::build_session`] treats that fallback as the trailing
-//! CPU dispatch rather than appending a second one.
+//! compiled in resolves to a loud CPU fallback, mirroring the fallback
+//! `breadmill` applies when a backend was not compiled into its binary.
+//! Session building defers that fallback: an uncompiled provider
+//! contributes no dispatch at its own position, and a single trailing
+//! CPU dispatch stands in for every deferred provider behind all of the
+//! compiled dispatches, so a CPU fallback can never sit ahead of a
+//! compiled provider the caller listed after it.
 
 use std::path::PathBuf;
 
@@ -84,24 +86,31 @@ impl Provider {
         }
     }
 
-    /// Whether this provider's ort dispatch can be constructed in the
-    /// current build. CPU always can; every other provider needs its
-    /// matching bread-onnx feature (see the module doc).
-    fn compiled_in(&self) -> bool {
+    /// The bread-onnx feature that must be enabled for this provider to
+    /// dispatch for real, or `None` when it already can (CPU always can,
+    /// every other provider needs its matching feature; see the module
+    /// doc).
+    pub(crate) fn missing_feature(&self) -> Option<&'static str> {
         match self {
-            Provider::Cpu => true,
-            Provider::MiGraphX { .. } => cfg!(feature = "migraphx"),
-            Provider::Cuda { .. } => cfg!(feature = "cuda"),
-            Provider::OpenVino { .. } => cfg!(feature = "openvino"),
-            Provider::Vitis { .. } => cfg!(feature = "vitis"),
+            Provider::Cpu => None,
+            Provider::MiGraphX { .. } => (!cfg!(feature = "migraphx")).then_some("migraphx"),
+            Provider::Cuda { .. } => (!cfg!(feature = "cuda")).then_some("cuda"),
+            Provider::OpenVino { .. } => (!cfg!(feature = "openvino")).then_some("openvino"),
+            Provider::Vitis { .. } => (!cfg!(feature = "vitis")).then_some("vitis"),
         }
+    }
+
+    /// Whether this provider's ort dispatch can be constructed in the
+    /// current build.
+    pub(crate) fn compiled_in(&self) -> bool {
+        self.missing_feature().is_none()
     }
 
     /// Whether [`Provider::to_dispatch`] for this provider yields a CPU
     /// dispatch: either CPU was requested, or a non-CPU provider without
-    /// its feature compiled in falls back to CPU. Session building uses
-    /// this to avoid appending a second trailing CPU dispatch behind an
-    /// explicit fallback.
+    /// its feature compiled in falls back to CPU. Session building
+    /// combines this with [`Provider::compiled_in`] to tell an explicit
+    /// CPU dispatch apart from a deferred uncompiled fallback.
     pub(crate) fn resolves_to_cpu(&self) -> bool {
         matches!(self, Provider::Cpu) || !self.compiled_in()
     }
@@ -115,6 +124,11 @@ impl Provider {
         &self,
         feature: &'static str,
     ) -> anyhow::Result<ort::ep::ExecutionProviderDispatch> {
+        self.log_cpu_fallback(feature);
+        Ok(ort::ep::CPU::default().build())
+    }
+
+    fn log_cpu_fallback(&self, feature: &'static str) {
         tracing::error!(
             "bread-onnx: {} was requested but the {} feature is not compiled into this \
              build; falling back to CPU. Rebuild the consuming binary with the bread-onnx \
@@ -123,7 +137,17 @@ impl Provider {
             feature,
             feature
         );
-        Ok(ort::ep::CPU::default().build())
+    }
+
+    /// Log the CPU fallback for a provider that session building is
+    /// deferring: the provider contributes no dispatch at its own
+    /// position, and session building emits a single trailing CPU
+    /// dispatch for it instead (see [`crate::session::build_session`]).
+    /// No-op for compiled-in providers.
+    pub(crate) fn log_deferred_cpu_fallback(&self) {
+        if let Some(feature) = self.missing_feature() {
+            self.log_cpu_fallback(feature);
+        }
     }
 
     pub(crate) fn to_dispatch(&self) -> anyhow::Result<ort::ep::ExecutionProviderDispatch> {
