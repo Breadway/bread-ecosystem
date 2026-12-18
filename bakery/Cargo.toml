@@ -13,7 +13,14 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 toml = { workspace = true }
 dirs = { workspace = true }
-ureq = { workspace = true, features = ["native-certs"] }
+ureq = { workspace = true }
+# Direct TLS deps so bakery can build its own ureq rustls config whose
+# root store combines the bundled webpki roots with the system store.
+# ureq's `native-certs` feature cannot do this: it replaces the bundled
+# roots with the system store instead of adding to them.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.7"
+webpki-roots = "0.26"
 sha2 = { workspace = true }
 hex = { workspace = true }
 clap = { workspace = true }
