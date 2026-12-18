@@ -18,6 +18,9 @@
 # declared only in a nested workspace, the root Cargo.lock does not resolve
 # it and `cargo update -p` at the root must not be asked for it.
 #
+# It also covers forced cargo color (ECO-141): ANSI escapes in redirected
+# stderr must not break the unused-patch diagnostic.
+#
 # No network access is needed: git URL rewriting maps the fake
 # git.breadway.dev host to a local repository, and the test uses an isolated
 # CARGO_HOME.
@@ -183,12 +186,35 @@ assert_lock_is_pinned() {
 run_dev_deps() {
     local app="$1"
     local log="$2"
+    local color="${3:-}"
     local rc
     set +e
-    bash "${SCRIPT}" --root "${app}" >"${log}" 2>&1
+    if [ -n "${color}" ]; then
+        CARGO_TERM_COLOR="${color}" bash "${SCRIPT}" --root "${app}" >"${log}" 2>&1
+    else
+        bash "${SCRIPT}" --root "${app}" >"${log}" 2>&1
+    fi
     rc=$?
     set -e
     echo "${rc}"
+}
+
+assert_unused_patch_failure() {
+    local log="$1"
+    local label="$2"
+    grep -qF 'was not used in the crate graph' "${log}" \
+        || fail "${label}: Cargo's unused-patch warning was swallowed: $(cat "${log}")"
+    grep -qF 'bread-utils' "${log}" \
+        || fail "${label}: error does not name the crate: $(cat "${log}")"
+    grep -qF "${PATCHED_VERSION}" "${log}" \
+        || fail "${label}: error does not name the patched version: $(cat "${log}")"
+    grep -qF "${PINNED_TAG}" "${log}" \
+        || fail "${label}: error does not name the pinned tag: $(cat "${log}")"
+    grep -qF 'refusing to continue' "${log}" \
+        || fail "${label}: error does not refuse the unpatched tree: $(cat "${log}")"
+    if grep -qF 'dev-deps.sh: done.' "${log}"; then
+        fail "${label}: script claimed success after an unused patch"
+    fi
 }
 
 make_dep_repo
@@ -217,19 +243,7 @@ assert_lock_is_pinned "${CASE2}" "case2 before"
 CASE2_RC="$(run_dev_deps "${CASE2}" "${WORK}/case2.log")"
 [ "${CASE2_RC}" -ne 0 ] \
     || fail "case2: dev-deps.sh exited 0 despite an unused patch: $(cat "${WORK}/case2.log")"
-grep -qF 'was not used in the crate graph' "${WORK}/case2.log" \
-    || fail "case2: Cargo's unused-patch warning was swallowed: $(cat "${WORK}/case2.log")"
-grep -qF 'bread-utils' "${WORK}/case2.log" \
-    || fail "case2: error does not name the crate: $(cat "${WORK}/case2.log")"
-grep -qF "${PATCHED_VERSION}" "${WORK}/case2.log" \
-    || fail "case2: error does not name the patched version: $(cat "${WORK}/case2.log")"
-grep -qF "${PINNED_TAG}" "${WORK}/case2.log" \
-    || fail "case2: error does not name the pinned tag: $(cat "${WORK}/case2.log")"
-grep -qF 'refusing to continue' "${WORK}/case2.log" \
-    || fail "case2: error does not refuse the unpatched tree: $(cat "${WORK}/case2.log")"
-if grep -qF 'dev-deps.sh: done.' "${WORK}/case2.log"; then
-    fail "case2: script claimed success after an unused patch"
-fi
+assert_unused_patch_failure "${WORK}/case2.log" "case2"
 assert_lock_is_pinned "${CASE2}" "case2 after"
 pass "explicit 0.x version requirement: script fails loudly with crate, tag and patched version"
 
@@ -287,5 +301,17 @@ if grep -qF 'name = "bread-utils"' "${CASE5}/Cargo.lock"; then
     fail "case5: root lock gained a bread-utils package it did not have"
 fi
 pass "nested-only crate: root update is filtered to what its lock resolves and the nested lock moves to the patch"
+
+# --- 6. Forced cargo color still produces the unused-patch diagnostic ------
+CASE6="${WORK}/case6"
+write_product "${CASE6}" "{ git = \"${DEP_URL}\", tag = \"${PINNED_TAG}\", version = \"${PINNED_VERSION}\" }"
+generate_lock "${CASE6}"
+assert_lock_is_pinned "${CASE6}" "case6 before"
+CASE6_RC="$(run_dev_deps "${CASE6}" "${WORK}/case6.log" always)"
+[ "${CASE6_RC}" -ne 0 ] \
+    || fail "case6: dev-deps.sh exited 0 despite an unused patch under forced color: $(cat "${WORK}/case6.log")"
+assert_unused_patch_failure "${WORK}/case6.log" "case6"
+assert_lock_is_pinned "${CASE6}" "case6 after"
+pass "forced cargo color: unused-patch diagnostic still names crate, tag and patched version"
 
 echo "All dev-deps.sh regression tests passed."

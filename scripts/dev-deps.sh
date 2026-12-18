@@ -113,6 +113,32 @@ CONFIG_SENTINEL="# generated-by: bread-ecosystem/scripts/dev-deps.sh"
 TMP_DIR="$(mktemp -d)"
 trap 'rm -rf "${TMP_DIR}"' EXIT
 
+# Strips ANSI escape sequences from a captured cargo output file in place.
+# Cargo colorizes diagnostics even when stderr is redirected if
+# CARGO_TERM_COLOR=always (or a runner forces color); the escapes break the
+# unused-patch warning grep and regex. Plain output is left byte-for-byte
+# unchanged.
+strip_ansi() {
+    local file="$1"
+    python3 - "${file}" <<'PYEOF'
+import re
+import sys
+
+path = sys.argv[1]
+with open(path, "rb") as f:
+    data = f.read()
+if b"\x1b" not in data:
+    sys.exit(0)
+cleaned = re.sub(
+    rb"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])",
+    b"",
+    data,
+)
+with open(path, "wb") as f:
+    f.write(cleaned)
+PYEOF
+}
+
 # Retries a network-facing git command up to 3 times with a short backoff.
 # The self-hosted runner's own clone of a dependency repo (this script's
 # whole purpose) is a single point of failure for every dev-track build and
@@ -510,6 +536,11 @@ run_cargo_update() {
     (cd "${lock_dir}" && cargo update "${args[@]}") >"${out}" 2>"${err}"
     rc=$?
     set -e
+
+    # Strip color escapes at the capture point so the warning grep, the
+    # unused-patch regex, and the replayed diagnostics all see plain text.
+    strip_ansi "${out}"
+    strip_ansi "${err}"
 
     # Never swallow Cargo's own diagnostics: they are how the unused-patch
     # warning reaches the operator.
