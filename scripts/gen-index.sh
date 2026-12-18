@@ -122,7 +122,14 @@ print(d.get('data_archive', ''))
     for bin_path in "${version_dir}"/*; do
         [[ "${bin_path}" == *.sha256 ]]  && continue
         [[ "${bin_path}" == *.toml ]]    && continue
-        [[ "${bin_path}" == *.service ]] && continue
+        # Systemd units ship next to the binaries but are not binaries. Skip
+        # every unit type, not just .service: breadbug-status.timer was being
+        # collected as an executable artifact with no .sha256 beside it, so
+        # the index published it with an empty checksum and bakery refused to
+        # install the whole package (ECO-87). The whole set stays together so
+        # the next unit type cannot repeat it: service, socket, device, mount,
+        # automount, swap, target, path, timer, slice and scope.
+        [[ "${bin_path}" =~ \.(service|socket|device|mount|automount|swap|target|path|timer|slice|scope)$ ]] && continue
         [[ "${bin_path}" == *.css ]]     && continue
         [[ "${bin_path}" == *.txt ]]     && continue
         [[ "${bin_path}" == *.minisig ]] && continue
@@ -132,11 +139,22 @@ print(d.get('data_archive', ''))
         [[ -f "${bin_path}" ]] || continue
         local bin_name
         bin_name="$(basename "${bin_path}")"
+
+        # A file without a .sha256 sidecar is not a shipped binary: it is a
+        # sidecar (config .toml.example, LICENSE, dev-deps.lock.txt, ...) that
+        # no exclusion rule above knows by name. Treat it as one rather than
+        # letting it leak into the binaries list with an empty sha256 -
+        # install.rs refuses unverified downloads, so such an entry breaks
+        # every client at install time (breadram's dev index shipped both its
+        # config example and its LICENSE as "binaries" this way, and
+        # `bakery install breadram` failed with "index entry has no sha256").
         local sha256_path="${bin_path}.sha256"
-        local sha256=""
-        if [[ -f "${sha256_path}" ]]; then
-            sha256="$(awk '{print $1}' "${sha256_path}")"
+        if [[ ! -f "${sha256_path}" ]]; then
+            echo "  warning: skipped '${bin_name}' in ${version_dir}: no .sha256 sidecar (treated as sidecar, not binary)" >&2
+            continue
         fi
+        local sha256
+        sha256="$(awk '{print $1}' "${sha256_path}")"
         local dl_url="${URL_ROOT}/${name}/${version}/${bin_name}"
         # dev/beta builds never get a real GitHub Release (see the dev/beta
         # CI workflows, that step is intentionally skipped for those
@@ -333,7 +351,18 @@ print(json.dumps(d.get('install', {}).get('post_install', [])))
 }
 
 # Assemble the full index.
+# INDEX_MERGE_BASE lets a runner that only has this one product's version
+# directory (a GitHub-hosted runner, or a local targeted rebuild) update that
+# product entry while carrying every other package forward from the current
+# published index instead of dropping them.
 packages_json="{}"
+if [[ -n "${INDEX_MERGE_BASE:-}" ]]; then
+    if [[ ! -f "${INDEX_MERGE_BASE}" ]]; then
+        echo "ERROR: INDEX_MERGE_BASE=${INDEX_MERGE_BASE} does not exist" >&2
+        exit 1
+    fi
+    packages_json="$(jq -c '.packages // {}' "${INDEX_MERGE_BASE}")"
+fi
 for entry in "${products[@]}"; do
     name="$(echo "${entry}" | awk '{print $1}')"
     repo="$(echo "${entry}" | awk '{print $2}')"

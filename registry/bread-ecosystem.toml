@@ -48,14 +48,15 @@ repo = "Breadway/breadpaper"
 description = "Wallpaper manager for the bread desktop"
 
 [[products]]
-name = "breadmon"
-repo = "Breadway/breadmon"
-description = "Terminal UI monitor manager for Hyprland"
-
-[[products]]
 name = "breadsearch"
 repo = "Breadway/breadsearch"
 description = "Semantic system-wide search for BOS"
+
+[[products]]
+name = "breadram"
+repo = "Breadway/breadram"
+description = "Memory management daemon and CLI for the bread desktop"
+notes = "Bakery product; not included in the BOS ISO"
 
 [[products]]
 name = "breadclip"
@@ -73,6 +74,12 @@ repo = "Breadway/bos-settings"
 description = "System settings app for Bread OS"
 
 [[products]]
+name = "egress-gui"
+repo = "Breadway/egress"
+description = "Private networking desktop app for egress"
+notes = "Desktop client; the egress daemon is installed and enrolled separately"
+
+[[products]]
 name = "breadhelp"
 repo = "Breadway/breadhelp"
 description = "Onboarding and help center for Bread OS"
@@ -88,3 +95,21 @@ name = "breadarr"
 repo = "Breadway/breadarr"
 description = "Single-daemon Sonarr+Radarr+Prowlarr replacement: release watching, matching, grabbing, importing, and a terminal UI, no web UI"
 notes = "Homelab, not shipped on BOS"
+
+[[products]]
+name = "breadboard-cli"
+repo = "Breadway/breadboard"
+description = "Command line and terminal UI for breadboard"
+notes = "Client package, not included in the BOS ISO"
+
+[[products]]
+name = "breadboard-desktop"
+repo = "Breadway/breadboard"
+description = "Native desktop shell for breadboard"
+notes = "Client package, not included in the BOS ISO"
+
+[[products]]
+name = "crustd"
+repo = "Breadway/crustd"
+description = "Tiered, power-efficient presence detection daemon for Bread"
+notes = "Bakery product; laptop presence daemon, not included in the BOS ISO"

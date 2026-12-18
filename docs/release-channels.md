@@ -39,8 +39,9 @@ only if:
    `.pkg.tar.zst` to `https://git.breadway.dev/api/packages/Breadway/arch/os`.
 
 A repo can be on **both** channels, **bakery only** (bread, breadbar,
-breadbox, breadcrumbs, breadpad, breadpaper, breadclip, breadmon,
+breadbox, breadcrumbs, breadpad, breadpaper, breadclip,
 breadsearch, breadshot, breadhelp, bos-settings, bread-theme, breadcast,
+breadram,
 breadarr, bakery itself), **pacman only** (breadlock, installs a
 root-owned `/etc/pam.d/breadlock` PAM service file with no per-user
 equivalent, so it can never move to bakery), or **neither** (dev-only /
@@ -66,8 +67,8 @@ not *which branch you push to*:
 
 | Track  | Index URL | Artifact root | Trigger |
 |---|---|---|---|
-| stable | `dl.breadway.dev/index.json` | `/srv/breadway-dl/<pkg>/<ver>/` | push tag `vX.Y.Z` |
-| beta | `dl.breadway.dev/beta/index.json` | `/srv/breadway-dl/beta/<pkg>/<ver>/` | push tag `vX.Y.Z-rc.N` |
+| stable | `dl.breadway.dev/index.json` | `/srv/breadway-dl/<pkg>/<ver>/` | push tag `vX.Y.Z`, only once the beta gate passes |
+| beta | `dl.breadway.dev/beta/index.json` | `/srv/breadway-dl/beta/<pkg>/<ver>/` | push tag `vX.Y.Z-rc.N` (mandatory stage) |
 | dev | `dl.breadway.dev/dev/index.json` | `/srv/breadway-dl/dev/<pkg>/<ver>/` | push to branch `main` |
 
 `scripts/gen-index.sh` takes a `TRACK` env var (default `stable`) to select
@@ -88,17 +89,96 @@ the tag itself pointed at fresh code. Collapsing everything onto one
 branch removes the class of bug entirely: there's nothing left to fall
 out of sync.
 
-**The full lifecycle** (see also `CONTRIBUTING.md`): day-to-day work lands
-on `feature/<name>` or `fix/<issue>` branches, merged into `main`. `main`
-publishes a fresh dev-track build on every push; this is the "test for a
-while, fix forward with another push" loop. When you want to stabilize
-before a real release, tag a release candidate directly off whatever
-commit on `main` you're happy with: `git tag vX.Y.Z-rc.1 && git push
-origin vX.Y.Z-rc.1` (both remotes). "Freezing" is just pausing pushes to
-`main` while the RC gets tested, not a branch operation; cut `-rc.2`,
-`-rc.3`, etc. for further fixes without needing to touch any branch. Once
-an RC has gone without issues, tag the real release the same way, dropping
-the `-rc.N` suffix (`vX.Y.Z`): that's what fires `release.yml`.
+**The promotion ladder** (see also `CONTRIBUTING.md`): day-to-day work
+lands on `feature/<name>` or `fix/<issue>` branches, merged into `main`.
+Every push to `main` publishes a fresh dev-track build. That is the "test
+for a while, fix forward with another push" loop, not a release.
+
+A stable release is a three-stage promotion. No stage can be skipped:
+
+1. **dev**. The change is merged to `main` and has a dev build. Switch to
+   it with `bakery track set dev && bakery update --all` if you want it
+   before a release.
+2. **beta**. Tag an RC on the exact `main` commit you intend to ship:
+   `git tag vX.Y.Z-rc.1 && git push origin vX.Y.Z-rc.1` (both remotes).
+   `rc-release.yml` publishes it to `dl.breadway.dev/beta`. Install it with
+   `bakery track set beta && bakery update --all`, run it as the real
+   build for at least **3 days**, and fix problems by cutting `-rc.2`,
+   `-rc.3`, and so on from the new commit. Do not tag stable while an RC
+   is still under test.
+3. **stable**. Tag `vX.Y.Z` on the **same commit** as the RC that finished
+   soaking:
+   `git tag vX.Y.Z <commit> && git push origin vX.Y.Z`. That is what fires
+   `release.yml` and republishes the tested source state to the stable
+   track.
+
+"Freezing" is pausing pushes to `main` while an RC is tested, not a branch
+operation. If a fix lands after the RC, it needs a new RC. Stable is never
+allowed to contain code that beta never saw.
+
+### Beta promotion gate (enforced)
+
+Every bakery-channel `release.yml` runs
+`scripts/check-promotion.sh REPO PKG TAG COMMIT` after checkout and before
+it builds anything. The gate requires both:
+
+- a `vX.Y.Z-rc.N` tag pointing at the exact commit being tagged stable, and
+- a beta artifact directory for that RC at
+  `/srv/breadway-dl/beta/<pkg>/<rc-version>/`, published at least 3 days
+  ago, containing `bakery.toml` and at least one checksummed binary.
+
+If either is missing, the release fails before a single artifact is built
+or published, and names the RC command to run next. CI cannot bypass the
+gate on its own: the only way past a rejection is a promotion override
+recorded in `bread-ecosystem` (below), which is a human decision checked
+into git. A release candidate that only exists as a tag (never published
+to beta), or a stable tag cut from a newer commit than its RC, is rejected.
+
+The gate is time-based on purpose, but a timestamp is not the whole test:
+re-running an RC publish resets that version directory's time, so a rebuilt
+RC starts its soak over. The 3 day floor is the minimum, not a target;
+letting an RC sit until the next release is actually needed is normal.
+
+**Hotfixes**: there is no automatic shortcut through the gate. Cut
+`vX.Y.Z-rc.N` from the fix, publish it to beta, and promote after the soak.
+If a situation genuinely cannot wait 3 days, that is an explicit process
+decision for a human to make and record, not something CI should allow
+silently. Record it as a promotion override:
+
+### Promotion overrides (recorded exceptions)
+
+`promotion-overrides/<pkg>-<version>.override` in this repo authorizes one
+stable release to skip a gate rejection. The file is plain `key = "value"`
+lines and must contain all of:
+
+```toml
+package = "breadbar"          # must equal the gate's PKG
+version = "0.4.1"             # must equal the tag without the leading v
+commit = "<full 40-char sha>" # must equal the commit being tagged stable
+reason = "why the soak is being skipped"
+recorded_by = "who decided"
+recorded_at = "YYYY-MM-DD"
+```
+
+`scripts/check-promotion.sh` reads these files from the `bread-ecosystem`
+checkout its release workflow already clones. When the ordinary gate would
+reject a tag, a complete record for that exact package, version and commit
+turns the rejection into a pass and prints `::warning::` lines naming the
+reason, author and date in the release log. A record for a different
+commit, a different package, or missing the reason/author/date fails the
+release instead of passing it.
+
+An override is a real audit trail only because it is committed: keep the
+PR that adds it, and say in the release notes which version skipped beta
+and why. Do not edit the record after the tag ships; add a new record for
+the next release instead.
+
+**What counts as testing**: the beta stage exists so the build runs on a
+real machine doing real work, not so `cargo test` has another audience.
+Install the RC on the machine that would use the stable release, exercise
+the changed behavior, and file anything broken as a breadboard issue
+against the repo. An RC that was never installed has not been through beta,
+even if 3 days passed.
 
 ## Stale dev-track warnings
 
@@ -159,14 +239,43 @@ workspace version cannot publish a dev build that sorts *older* than
 installed bakery; that fallback is not permission to leave the workspace
 version stale.
 
-Adding dev/beta to a bakery-channel repo: copy `dev-bakery.yml` /
-`rc-bakery.yml` (or `bread`'s `dev-release.yml` / `rc-release.yml` if the
-repo isn't part of this monorepo) from `bread-ecosystem`/`bread`, and swap
-the repo/binary names the same way the checklist below describes for
-`release.yml`. No branch setup needed beyond the repo's single `main`. Not
-every bakery-channel repo needs beta/dev on day one; `gen-index.sh`
-silently skips any product with no release dir under a given track's tree,
-same as it already does for an unreleased product on stable.
+Adding a bakery-channel repo: copy `dev-bakery.yml` / `rc-bakery.yml` (or
+`bread`'s `dev-release.yml` / `rc-release.yml` if the repo isn't part of
+this monorepo) from `bread-ecosystem`/`bread`, and swap the repo/binary
+names the same way the checklist below describes for `release.yml`. No
+branch setup needed beyond the repo's single `main`. Every bakery-channel
+repo needs all three workflows, not just stable: without `rc-release.yml`
+the repo can never satisfy the promotion gate, so it can never publish a
+stable release. `gen-index.sh` silently skips a product with no release dir
+under a given track's tree, but the gate is what makes that skip visible at
+tag time instead of leaving a hole in the stable index.
+
+`release.yml` must call the gate after checkout and before build:
+
+```yaml
+      - name: check promotion through beta
+        env:
+          REPO: ${{ github.repository }}
+          PKG: <package-name>
+        run: |
+          set -euo pipefail
+          COMMIT="$(git -C src rev-parse HEAD)"
+          ECO_DIR="$(mktemp -d /tmp/bread-promotion-XXXXXX)"
+          trap 'rm -rf -- "${ECO_DIR}"' EXIT
+          git clone --depth 1 \
+            https://git.breadway.dev/Breadway/bread-ecosystem.git "${ECO_DIR}"
+          bash "${ECO_DIR}/scripts/check-promotion.sh" \
+            "${REPO}" "${PKG}" "${GITHUB_REF_NAME}" "${COMMIT}"
+```
+
+(`bread` checks out into `$BREAD_CI_JOB_DIR/src`. The in-repo products
+(bakery, bread-theme) must use this same pattern and run the gate from a
+clone of `bread-ecosystem` main, never from `src/scripts/check-promotion.sh`
+inside the tag checkout: recorded promotion overrides live on main and must
+be able to name the tagged commit, which a tag checkout cannot contain.)
+
+The gate script has a regression suite: `bash
+scripts/test-check-promotion.sh`.
 
 Client side: `bakery track show` / `bakery track set <stable|beta|dev>`
 remembers a global track preference (`~/.local/state/bakery/installed.json`)
@@ -238,9 +347,33 @@ declared anywhere in the app's Cargo.toml manifests, it:
 2. Writes a `.cargo/config.toml` `[patch]` block pointing each affected
    crate at its clone.
 3. Runs `cargo update -p <crate>` for the patched crates so Cargo.lock
-   matches.
+   matches. It does this in the app root and in every nested cargo
+   workspace under it that has its own `Cargo.lock` (for example
+   `crates/<tool>/Cargo.lock`), because each workspace has its own lock
+   and updating only the root would leave a nested workspace building the
+   pinned tag.
 4. Records each dependency repo's resolved SHA to `dev-deps.lock.txt`
    (printed and written to the app root) so a dev build is reproducible.
+
+Cargo only applies a `[patch]` entry when the patched version is
+semver-compatible with the version the product manifest requires. For 0.x
+versions a minor bump is a breaking change, so a product that pins
+`version = "0.7.2"` plus `tag = "v0.7.2"` keeps resolving that tag even
+though the patch is 0.8.1, and Cargo reports:
+
+```
+warning: patch `bread-utils v0.8.1 (...)` was not used in the crate graph
+```
+
+The script treats that warning as a hard failure (it names the crate, the
+manifest requirement and tag, the patched version, and the lockfile entry
+that Cargo kept) instead of exiting 0 and letting the build test the tag.
+The manual workaround is to relax the manifest requirement so it accepts
+the patched version: drop the crate's `version` key (a tag pin alone is
+compatible) or raise it to the patched version, then rerun the script.
+`cargo update -p <crate> --precise <version>` does not help here: for a
+git dependency Cargo interprets the precise version as a git revision and
+fails, because the manifest requirement still excludes the patch.
 
 A clone directory the script created itself is marked and refreshed in
 place on a later run (`git fetch --depth 1 origin main && git reset --hard
@@ -339,7 +472,7 @@ first (see above) before assuming the wiring is wrong.
   `bread-ecosystem/registry/bread-ecosystem.toml`, copy a sibling's
   `dev-release.yml` / `rc-release.yml` / `release.yml` trio (prefer one with
   the same shape: single binary vs. binary + systemd service, compare
-  against `bread`'s if there's a service to install, `breadmon`'s if not)
+  against `bread`'s if there's a service to install, `breadshot`'s if not)
   and swap the repo name / binary name / `PKG_DIR`. No branch setup beyond
   the repo's single `main`.
 - **Pacman**: write `packaging/PKGBUILD` (or `packaging/arch/PKGBUILD`),
@@ -359,7 +492,8 @@ first (see above) before assuming the wiring is wrong.
 | bread-ecosystem (bakery product) | yes | leftover `package.yml` | stable, beta, dev | bakery-channel (`curl -fsSL https://get.breadway.dev \| sh`) is the supported install; `package.yml` + `packaging/arch/PKGBUILD` remain from when bakery was also published to `[breadway]` |
 | bread-ecosystem (bread-theme product) | yes | no | stable, beta, dev | single-trunk model |
 | bread, breadbar, breadbox, breadcrumbs, breadpad, breadpaper | yes | no | stable, beta, dev | pacman packaging (PKGBUILD + `package.yml`) dropped: bakery-only, single-trunk model |
-| breadclip, breadmon, breadsearch, breadshot | yes | no | stable, beta, dev | single-trunk model |
+| breadclip, breadsearch, breadshot, breadram | yes | no | stable, beta, dev | single-trunk model |
+| breadmon | no | no | n/a | deprecated; source and historical releases remain available, but it is no longer in the registry or BOS image |
 | breadhelp, bos-settings | yes | no | stable, beta, dev | bakery-channel desktop/settings apps; not pacman |
 | breadlock | no | yes | n/a | deliberate, permanent exception: installs a root-owned `/etc/pam.d/breadlock` PAM service file with no per-user equivalent, so it can never move to bakery |
 | bos | no | no | n/a | ISO-only via `release-iso.yml`; ships via a manual local build (`build-local.sh`), not a CI track; see its own branch note below |

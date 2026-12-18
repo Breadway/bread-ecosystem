@@ -3,6 +3,7 @@ mod download;
 mod install;
 mod manifest;
 mod prefix;
+mod snapshots;
 mod state;
 mod track;
 mod ui;
@@ -27,7 +28,7 @@ struct Cli {
     /// Override the directory where binaries are installed
     #[arg(long, env = "BAKERY_BIN_DIR", global = true)]
     bin_dir: Option<PathBuf>,
-    /// Skip post_install hooks entirely
+    /// Skip post_install hooks and service-manager side effects
     #[arg(long, global = true)]
     no_hooks: bool,
     /// Assume yes to interactive prompts
@@ -87,6 +88,8 @@ enum Cmd {
     Rollback { package: String },
     /// Update bakery itself
     SelfUpdate,
+    /// Report optional integration capabilities
+    Capabilities,
     /// Generate a shell completion script
     Completions { shell: clap_complete::Shell },
     /// View or switch which build track bakery follows (stable/beta/dev)
@@ -107,13 +110,28 @@ enum TrackCmd {
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
+    if matches!(cli.command, Cmd::Capabilities) {
+        println!("snapper-transactions-v1");
+        if snapshots::enabled(&prefix::resolve(cli.bin_dir)) {
+            println!("snapper-transactions-configured-v1");
+        }
+        return Ok(());
+    }
     let layout = prefix::resolve(cli.bin_dir);
     let no_hooks = cli.no_hooks;
     let assume_yes = cli.yes;
     let dry_run = cli.dry_run;
     let track = state::State::load()?.track;
 
-    match cli.command {
+    let operation = match &cli.command {
+        Cmd::Install { .. } => Some("install"),
+        Cmd::Remove { .. } => Some("remove"),
+        Cmd::Update { .. } | Cmd::SelfUpdate => Some("update"),
+        Cmd::Rollback { .. } => Some("rollback"),
+        _ => None,
+    };
+    let mut transaction = snapshots::Transaction::begin(&layout, operation, dry_run);
+    let result = (|| match cli.command {
         Cmd::Install { packages } => {
             let index = manifest::load(true, track)?;
             for pkg in &packages {
@@ -121,7 +139,9 @@ fn main() -> Result<()> {
             }
             Ok(())
         }
-        Cmd::Remove { package, purge } => cmd_remove(&package, &layout, assume_yes, purge),
+        Cmd::Remove { package, purge } => {
+            cmd_remove(&package, &layout, assume_yes, purge, no_hooks, dry_run)
+        }
         Cmd::Update { package, all } => cmd_update(
             package.as_deref(),
             all,
@@ -151,9 +171,12 @@ fn main() -> Result<()> {
             assume_yes,
             dry_run,
         ),
+        Cmd::Capabilities => unreachable!("handled before loading state"),
         Cmd::Completions { shell } => cmd_completions(shell),
         Cmd::Track { action } => cmd_track(action),
-    }
+    })();
+    transaction.finish(result.is_ok());
+    result
 }
 
 fn cmd_completions(shell: clap_complete::Shell) -> Result<()> {
@@ -339,8 +362,15 @@ fn print_dry_run_plan(pkg: &manifest::Package) {
     }
 }
 
-fn cmd_remove(name: &str, layout: &prefix::Layout, assume_yes: bool, purge: bool) -> Result<()> {
-    install::remove_package(name, layout, assume_yes, purge)
+fn cmd_remove(
+    name: &str,
+    layout: &prefix::Layout,
+    assume_yes: bool,
+    purge: bool,
+    no_hooks: bool,
+    dry_run: bool,
+) -> Result<()> {
+    install::remove_package(name, layout, assume_yes, purge, no_hooks, dry_run)
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -355,6 +385,7 @@ fn cmd_update(
 ) -> Result<()> {
     let index = manifest::load(true, track)?;
     let state = state::State::load()?;
+    let bulk_update = all || name.is_none();
 
     let targets: Vec<String> = match name {
         Some(n) if !all => vec![n.to_string()],
@@ -375,6 +406,7 @@ fn cmd_update(
     let mut any_failed = false;
     let mut updated = 0u32;
     let mut unchanged = 0u32;
+    let mut unavailable = 0u32;
     for pkg_name in &targets {
         let installed = match state.packages.get(pkg_name.as_str()) {
             Some(p) => p,
@@ -390,11 +422,19 @@ fn cmd_update(
         let latest = match index.get(pkg_name) {
             Some(p) => p,
             None => {
-                eprintln!(
-                    "  {}",
-                    ui::fail(&format!("{pkg_name} not found in index, skipping"))
-                );
-                any_failed = true;
+                if bulk_update {
+                    eprintln!(
+                        "  {}",
+                        ui::note(&format!(
+                            "{pkg_name} is not in the {} index; skipping (remove retired packages with `bakery remove {pkg_name}`)",
+                            track.as_str()
+                        ))
+                    );
+                    unavailable += 1;
+                } else {
+                    eprintln!("  {}", ui::fail(&format!("{pkg_name} not found in index")));
+                    any_failed = true;
+                }
                 continue;
             }
         };
@@ -499,11 +539,15 @@ fn cmd_update(
     if all {
         let updated_s = format!("{updated} updated");
         let unchanged_s = format!("{unchanged} already current");
+        let unavailable_s = format!("{unavailable} unavailable");
         let mut parts: Vec<&str> = Vec::new();
         if updated > 0 {
             parts.push(&updated_s);
         }
         parts.push(&unchanged_s);
+        if unavailable > 0 {
+            parts.push(&unavailable_s);
+        }
         ui::summary(&parts);
     }
 
