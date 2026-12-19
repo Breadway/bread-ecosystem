@@ -60,6 +60,12 @@ jobs:
       - name: shared CI artifact copy
         run: bash ci/test-copy-artifacts.sh
 
+      - name: shared CI host cache (ECO-102)
+        run: bash ci/test-build-host-cache.sh
+
+      - name: host cache unit tests (ECO-102)
+        run: python3 -m unittest ci/test_host_cache.py
+
       - name: breadbug symbol publisher
         run: bash scripts/test-publish-symbols.sh
 

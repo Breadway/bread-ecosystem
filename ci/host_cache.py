@@ -46,8 +46,12 @@ def key_for(product: str) -> str:
 
 
 def mount_uuid(path: str) -> str | None:
+    # --target resolves the path to the filesystem that owns it, walking up
+    # from subdirectories. --mountpoint only matches when the path is itself
+    # a mountpoint, and the documented cache root is a subdirectory of the
+    # cache mount (ECO-146).
     result = subprocess.run(
-        ["findmnt", "-nro", "UUID", "--mountpoint", path],
+        ["findmnt", "-nro", "UUID", "--target", path],
         capture_output=True,
         text=True,
     )
