@@ -110,9 +110,17 @@ leased or referenced by a container mount.
 
 ```sh
 python3 -m unittest ci/test_host_cache.py
+bash ci/test-build-host-cache.sh
+bash ci/test-build-lock.sh
+bash ci/test-copy-artifacts.sh
 ```
 
-The suite covers the key shape, expected and wrong mount UUID, missing mount,
-unset UUID, symlink and writable roots, lease record updates, active-lease
-exclusion, idle deletion, recent retention and records that point outside the
-managed tree.
+The unit suite covers the key shape, mount UUID resolution from a
+subdirectory of the mount (`findmnt --target`, ECO-146), expected and wrong
+mount UUID, missing mount, unset UUID, symlink and writable roots, lease
+record updates, two-build lease contention, active-lease exclusion, idle
+deletion, recent retention and records that point outside the managed tree.
+The shell suite runs `build.sh` against a fake Docker that executes the real
+container payload, covering legacy and host wiring, fail-closed UUID checks,
+bakery/theme artifact copyback into the checkout `target/release/`, the
+same-product lock wait and timeout, and cross-product concurrency.
