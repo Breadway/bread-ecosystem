@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Remove the `daylight` and `loaf` shell theme builtins. The remaining
+  builtins are `liquid-motion`, `glass-workbench`, and `spotlight`. A
+  `shell.toml` still naming `daylight` or `loaf` as `active` falls back
+  to `liquid-motion` through `shell::load()`; a user theme directory
+  with one of those ids under `~/.config/bread/themes/` still resolves
+  as a user theme.
 - ECO-35: stop reading `~/.cache/wal/colors.json` as a palette fallback and
   remove the unused `wal_cache_path` and `write_wal_cache` APIs. Keep wal-shaped
   JSON imports and `wal_cache_json` for the bread cache and third-party templates.
