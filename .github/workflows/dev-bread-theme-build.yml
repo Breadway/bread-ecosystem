@@ -8,7 +8,7 @@ name: dev bread-theme build
 # removed before merge.
 on:
   push:
-    branches: ['main', 'fix/infra-327-eco-builds']
+    branches: ['main']
   workflow_dispatch:
 
 permissions:

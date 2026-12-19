@@ -9,7 +9,6 @@ name: beta bakery build
 on:
   push:
     tags: ["v*-rc.*"]
-    branches: ['fix/infra-327-eco-builds']
   workflow_dispatch:
 
 permissions:

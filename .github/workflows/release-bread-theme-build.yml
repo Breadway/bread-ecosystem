@@ -9,7 +9,6 @@ name: release bread-theme build
 on:
   push:
     tags: ["v*", "!v*-rc.*"]
-    branches: ['fix/infra-327-eco-builds']
   workflow_dispatch:
 
 permissions:
