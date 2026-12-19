@@ -1,0 +1,44 @@
+name: beta bakery build
+
+# GitHub-hosted build half (INFRA-327 bread-ecosystem switch).
+# Publishing (bakery tree copy, binary signing, signed index)
+# stays with the hestia bakery publisher; Forgejo tracks remain
+# authoritative publishers during the dual-run. The
+# feature-branch trigger is temporary verification scaffolding,
+# removed before merge.
+on:
+  push:
+    tags: ["v*-rc.*"]
+    branches: ['fix/infra-327-eco-builds']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@1.96.0
+
+      - name: build
+        run: cargo build --release --locked -p bakery --target-dir target
+
+      - name: test
+        run: cargo test --release --locked -p bakery
+
+      - name: stage artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp "target/release/bakery" "dist/bakery-x86_64"
+          strip "dist/bakery-x86_64"
+          sha256sum "dist/bakery-x86_64" | awk '{print $1}' > "dist/bakery-x86_64.sha256"
+          cp "bakery.toml" dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bakery-binaries
+          path: dist/

@@ -1,0 +1,41 @@
+name: dev bread-theme build
+
+# GitHub-hosted build half (INFRA-327 bread-ecosystem switch).
+# Publishing (bakery tree copy, binary signing, signed index)
+# stays with the hestia bakery publisher; Forgejo tracks remain
+# authoritative publishers during the dual-run. The
+# feature-branch trigger is temporary verification scaffolding,
+# removed before merge.
+on:
+  push:
+    branches: ['main', 'fix/infra-327-eco-builds']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@1.96.0
+
+      - name: build
+        run: cargo build --release --locked -p bread-theme --bin bread-theme --features extract --target-dir target
+
+      - name: stage artifacts
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp "target/release/bread-theme" "dist/bread-theme-x86_64"
+          strip "dist/bread-theme-x86_64"
+          sha256sum "dist/bread-theme-x86_64" | awk '{print $1}' > "dist/bread-theme-x86_64.sha256"
+          cp "bread-theme/bakery.toml" dist/
+          cp "bread-theme/LICENSE" dist/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bread-theme-dev-binaries
+          path: dist/
