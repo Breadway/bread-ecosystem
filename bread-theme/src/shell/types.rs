@@ -90,7 +90,7 @@ pub struct Margin {
     pub right: i32,
     /// Applied by breadbar via `LayerShell::set_margin(Edge::Bottom, …)` and
     /// folded into the exclusive zone for a bottom-anchored bar (see
-    /// `breadbar::exclusive_zone_for`). daylight is the first built-in to set
+    /// `breadbar::exclusive_zone_for`). Only a bottom-anchored theme sets
     /// it (a bottom-anchored floating dock).
     pub bottom: i32,
 }
@@ -536,13 +536,13 @@ pub struct Surface {
     /// entry with no anchor at all is as much a hard `theme.toml` error as
     /// an unrecognized one.
     ///
-    /// `bottom_right` (daylight, plan §11 phase 7) added alongside the
-    /// original three: every built-in theme before it anchored its bar to
-    /// the TOP, so `breadbar-notif`/`breadbar-panel` popping up from
-    /// `top_right` always sat naturally close to the bar. A bottom-anchored
-    /// bar has no shape in the original three that keeps those satellites
-    /// near it: `top_right` would put them at the opposite corner of the
-    /// screen from the dock they visually belong to. `offset` is
+    /// `bottom_right` added alongside the original three for a
+    /// bottom-anchored bar (plan section 11 phase 7): every top-anchored
+    /// theme's `breadbar-notif`/`breadbar-panel` pop up from `top_right`
+    /// and sit naturally close to the bar. A bottom-anchored bar has no
+    /// shape in the original three that keeps those satellites near it:
+    /// `top_right` would put them at the opposite corner of the screen
+    /// from the dock they visually belong to. `offset` is
     /// `[right, bottom]` for this anchor, the same two-element convention
     /// `top_right`'s `[right, top]` already uses.
     pub anchor: String,
@@ -627,7 +627,7 @@ impl TokenValue {
 /// - `Segmented`: `window.breadbar` itself is fully transparent (no fill,
 ///   border, radius or shadow); the bar's slot-group containers each carry
 ///   their own pill surface instead, so one window reads as three detached
-///   floating pills (daylight).
+///   floating pills.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum BarBorder {
     #[default]
@@ -901,8 +901,8 @@ impl Tokens {
     pub fn accent_to(&self) -> String {
         self.accent_to.clone()
     }
-    /// A second, independent accent (daylight's amber equaliser vs its teal
-    /// trail); resolved to `accent_from` when the theme omits it.
+    /// A second, independent accent (e.g. an amber equaliser against a
+    /// teal trail); resolved to `accent_from` when the theme omits it.
     pub fn accent2(&self) -> String {
         self.accent2.clone()
     }

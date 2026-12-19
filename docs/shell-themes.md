@@ -33,8 +33,8 @@ A theme id resolves through these locations, **first hit wins**:
 | 2 | `/usr/share/bread/themes/<id>/theme.toml` (system / BOS package) |
 | 3 | a compiled-in builtin |
 
-The five builtins (`liquid-motion` (default), `glass-workbench`, `spotlight`,
-`daylight`, `loaf`) have no on-disk directory; their `theme.toml` text lives
+The three builtins (`liquid-motion` (default), `glass-workbench`, `spotlight`)
+have no on-disk directory; their `theme.toml` text lives
 in `bread-theme/assets/shell/<id>/theme.toml` and is the best set of worked
 examples to read.
 
@@ -44,7 +44,7 @@ examples to read.
 **active** one is set in a separate file, `~/.config/bread/shell.toml`:
 
 ```toml
-active = "loaf"
+active = "glass-workbench"
 ```
 
 Every bread app reads this same file, so it is the only mechanism that keeps
@@ -103,7 +103,7 @@ If step 3 fails, the message names the offending key: a typo'd token, an
 unknown enum value, or a `{ref}` in your CSS that matched nothing.
 
 A directory under `themes/` with no `theme.toml` in it is ignored, so empty
-`glass-workbench/`, `loaf/` etc. dirs (other tools sometimes create them) are
+`glass-workbench/` etc. dirs (other tools sometimes create them) are
 harmless: discovery falls straight through to the compiled-in builtin.
 
 ---
@@ -435,8 +435,8 @@ rule: `modules()`, `launcher().mode`, `panel().sections`, `osd().enabled`, or
 
 **Consequence for `extends`:** if your theme leaves `[modules]` and
 `[launcher].mode` identical to another theme's, switching between the two is
-fully live. `loaf` does this deliberately: it `extends = "glass-workbench"`
-and never touches `[modules]`, so `glass-workbench ↔ loaf` is a live morph.
+fully live. A theme that `extends = "glass-workbench"` and never touches
+`[modules]` switches to and from `glass-workbench` live, with no restart.
 
 ---
 
@@ -498,7 +498,6 @@ Common failures:
 
 ## See also
 
-- `bread-theme/assets/shell/*/theme.toml`: the five builtins, heavily
-  commented, as reference implementations. `loaf` is the minimal one; `daylight`
-  exercises every axis (light, bottom-anchored, segmented, blur-off).
+- `bread-theme/assets/shell/*/theme.toml`: the three builtins, heavily
+  commented, as reference implementations.
 - `docs/release-channels.md`: how a theme change in this repo reaches users.

@@ -101,8 +101,8 @@ Beyond the shared colour stylesheet, a **shell theme** (`theme.toml`) describes
 the whole shell's shape and structure: the bar's geometry and contents, the
 launcher, the notification/OSD/panel surfaces, and their compositor rules. The
 active one is selected in `~/.config/bread/shell.toml` (`active = "<id>"`);
-five are built in (`liquid-motion`, `glass-workbench`, `spotlight`, `daylight`,
-`loaf`) and user themes live in `~/.config/bread/themes/<id>/`. See
+three are built in (`liquid-motion`, `glass-workbench`, `spotlight`)
+and user themes live in `~/.config/bread/themes/<id>/`. See
 [`docs/shell-themes.md`](docs/shell-themes.md) for the authoring guide.
 
 ## Installing bakery
