@@ -258,6 +258,14 @@ the binary to `dl.breadway.dev/<name>/<version>/`:
 design to catch omissions in the release workflow before they silently
 produce empty metadata in production.
 
+## Repository origin
+
+GitHub (`Breadway/bread-ecosystem`) is the origin of record: push branches
+and tags there and open pull requests there. Required checks on `main` run
+on GitHub-hosted runners. Forgejo (`git.breadway.dev`) is a mirror of this
+repository for backup and LAN access; do not merge Forgejo pull requests
+into `main`.
+
 ## License
 
 MIT, except `bread-palette-extract`, which ports code from ImageMagick and
