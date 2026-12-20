@@ -10,7 +10,13 @@ python3 - "$ROOT" "$WORK" <<'PY'
 import pathlib, sys, yaml
 root, work = map(pathlib.Path, sys.argv[1:])
 for name in ("dev-bakery.yml", "dev-bread-theme.yml", "package.yml"):
-    data = yaml.safe_load((root / ".forgejo/workflows" / name).read_text())
+    workflow_path = root / ".forgejo/workflows" / name
+    if not workflow_path.exists():
+        # dev-bakery/dev-bread-theme moved to GitHub-hosted workflows
+        # (INFRA-327); only package.yml remains on Forgejo. The HAVE_DEV
+        # guard below skips their fixture cases when extraction is absent.
+        continue
+    data = yaml.safe_load(workflow_path.read_text())
     job = data["jobs"]["package" if name == "package.yml" else "build"]
     steps = job["steps"]
     run = steps[0]["run"]
@@ -52,6 +58,10 @@ HELPER_BLOB=$(git -C "$SCRIPT_ROOT" rev-parse c6442cabb6c02acd1380dcd0d17189c4e2
 git -C "$SCRIPT_ROOT" cat-file blob "$HELPER_BLOB" > "$HELPER"
 EXPECTED=39d07ff4efe2336fe5eac1f1099590d5427e04111e0f51fc3f905df2cfbd205f
 [ "$(sha256sum "$HELPER" | awk '{print $1}')" = "$EXPECTED" ]
+HAVE_DEV=0
+if [ -f "$WORK/dev-bakery.yml.sh" ] && [ -f "$WORK/dev-bread-theme.yml.sh" ]; then
+  HAVE_DEV=1
+fi
 
 prepare_script() {
     local src=$1 dst=$2 helper=${3:-$HELPER}
@@ -101,6 +111,7 @@ run_dev_case() {
     printf '%s\n' "$dir" > "$base.dir"
 }
 
+if [ "$HAVE_DEV" = 1 ]; then
 # Real branch advance: the branch remains at NEW while the event is OLD.
 export GITHUB_REPOSITORY=fixture/repo GITHUB_SHA="$OLD"
 export RUNNER_TEMP="$WORK/advance-temp" GITHUB_ENV="$WORK/advance.env"
@@ -163,6 +174,7 @@ fallback=$(sed -n 's/^BREAD_CI_JOB_DIR=//p' "$GITHUB_ENV")
 [[ "$fallback" == /tmp/bread-ci.* ]]
 BREAD_CI_JOB_DIR="$fallback" bash "$WORK/dev-bakery.yml.cleanup.sh"
 [ ! -e "$fallback" ]
+fi
 
 # Invalid SHA, missing object, acquisition failure, and corrupt helper all run
 # through each actual dev workflow block and its actual cleanup block.
@@ -202,11 +214,13 @@ PY
     fi
 }
 MISSING=$(printf '0%.0s' {1..40})
+if [ "$HAVE_DEV" = 1 ]; then
 for workflow in dev-bakery.yml dev-bread-theme.yml; do
   failure_case "$workflow" "$workflow-invalid" invalid "$HELPER"
   failure_case "$workflow" "$workflow-missing" "$MISSING" "$HELPER"
   failure_case "$workflow" "$workflow-acquisition" "$OLD" "$HELPER" fail
 done
+fi
 cat > "$WORK/marker-helper" <<EOF
 #!/bin/sh
 touch '$WORK/helper-executed'
@@ -215,9 +229,11 @@ EOF
 chmod +x "$WORK/marker-helper"
 # Hash mismatch must stop before helper execution; invoke actual block with a
 # corrupt payload placed at its fetched-helper path and preserve actual digest.
+if [ "$HAVE_DEV" = 1 ]; then
 for workflow in dev-bakery.yml dev-bread-theme.yml; do
   failure_case "$workflow" "$workflow-corrupt" "$OLD" "$WORK/marker-helper"
 done
+fi
 [ ! -e "$WORK/helper-executed" ]
 
 # Package checkout uses fixed container-private path. For fixture safety, map
