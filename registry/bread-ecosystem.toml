@@ -192,3 +192,8 @@ name = "crustd"
 repo = "Breadway/crustd"
 description = "Tiered, power-efficient presence detection daemon for Bread"
 notes = "Bakery product; laptop presence daemon, not included in the BOS ISO"
+
+[[products]]
+name = "breadbin"
+repo = "Breadway/breadbin"
+description = "The files app for Bread OS, also as the file picker of other programs"
