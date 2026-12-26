@@ -1,12 +1,30 @@
 //! The locker and greeter share one Arch package. Never take ownership of
 //! their binaries, PAM configuration or service files in installed.json.
-use crate::{ui, Cmd};
+use crate::{state::State, track::Track, ui, Cmd};
 use anyhow::{bail, ensure, Context, Result};
 use std::process::Command;
 
 const PACMAN: &str = "/usr/bin/pacman";
 const PACKAGE: &str = "breadlock";
-const TARGET: &str = "breadway/breadlock";
+
+fn repo(track: Track) -> &'static str {
+    match track {
+        Track::Stable => "breadway",
+        Track::Beta => "breadway-beta",
+        Track::Dev => "breadway-dev",
+    }
+}
+
+/// Test builds are versioned `X.Y.Zdev<stamp>` and `X.Y.ZrcN`. Leaving their
+/// track has to move back to an older package; anything else never does.
+fn leaving_track(installed: &str, track: Track) -> bool {
+    let version = installed.split('-').next().unwrap_or_default();
+    match track {
+        Track::Dev => false,
+        Track::Beta => version.contains("dev"),
+        Track::Stable => version.contains("dev") || version.contains("rc"),
+    }
+}
 
 pub fn managed(name: &str) -> bool {
     matches!(name, "breadlock" | "breadgreet")
@@ -35,17 +53,17 @@ fn installed() -> Result<Option<String>> {
         .map(str::to_owned))
 }
 
-fn available() -> Result<String> {
-    let listing = query(&["-Sl", "breadway"])?;
+fn available(track: Track) -> Result<String> {
+    let repo = repo(track);
+    let listing = query(&["-Sl", repo]).with_context(|| {
+        format!("{repo} is not set up in pacman; see \"Login tools\" in the Bakery README, then run pacman -Sy")
+    })?;
+    let prefix = format!("{repo} {PACKAGE} ");
     listing
         .lines()
-        .find_map(|line| {
-            line.strip_prefix("breadway breadlock ")?
-                .split_whitespace()
-                .next()
-        })
+        .find_map(|line| line.strip_prefix(&prefix)?.split_whitespace().next())
         .map(str::to_owned)
-        .context("breadlock missing from breadway sync database")
+        .with_context(|| format!("{PACKAGE} missing from the {repo} sync database"))
 }
 
 fn compare(current: &str, candidate: &str) -> Result<i32> {
@@ -88,12 +106,13 @@ pub fn dispatch(cmd: &Cmd, dry: bool, no_hooks: bool) -> Result<bool> {
             ..
         } if managed(name) => true,
         Cmd::Info { package: name } if managed(name) => {
-            println!("{TARGET} supplies /usr/bin/breadlock and /usr/bin/breadgreet. PAM stays pacman-owned.");
+            let track = State::load()?.track;
+            println!("{}/{PACKAGE} supplies /usr/bin/breadlock and /usr/bin/breadgreet. PAM stays pacman-owned.", repo(track));
             ui::kv(
                 "installed",
                 installed()?.as_deref().unwrap_or("not installed"),
             );
-            ui::kv("repository", &available()?);
+            ui::kv("repository", &available(track)?);
             return Ok(true);
         }
         Cmd::Doctor {
@@ -128,15 +147,18 @@ pub fn dispatch(cmd: &Cmd, dry: bool, no_hooks: bool) -> Result<bool> {
         !updating || current.is_some(),
         "run bakery install breadlock first"
     );
-    let candidate = available()?;
+    let track = State::load()?.track;
+    let candidate = available(track)?;
+    let target = format!("{}/{PACKAGE}", repo(track));
     if let Some(ref v) = current {
-        if compare(v, &candidate)? >= 0 {
+        let order = compare(v, &candidate)?;
+        if order == 0 || (order > 0 && !leaving_track(v, track)) {
             println!("Keeping breadlock {v} (includes breadgreet); repository offers {candidate}");
             return Ok(true);
         }
     }
     println!(
-        "{} pacman -S --needed {TARGET} ({candidate}, includes breadgreet)",
+        "{} pacman -S --needed {target} ({candidate}, includes breadgreet)",
         if dry { "Would run" } else { "Running" }
     );
     if dry {
@@ -157,7 +179,10 @@ pub fn dispatch(cmd: &Cmd, dry: bool, no_hooks: bool) -> Result<bool> {
         c
     };
     ensure!(
-        command.args(["-S", "--needed", TARGET]).status()?.success(),
+        command
+            .args(["-S", "--needed", &target])
+            .status()?
+            .success(),
         "pacman transaction failed"
     );
     ensure!(
@@ -170,6 +195,14 @@ pub fn dispatch(cmd: &Cmd, dry: bool, no_hooks: bool) -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn only_test_builds_move_backwards() {
+        assert!(leaving_track("0.3.2dev20261226-1", Track::Stable));
+        assert!(leaving_track("0.3.2dev20261226-1", Track::Beta));
+        assert!(leaving_track("0.3.2rc1-1", Track::Stable));
+        assert!(!leaving_track("0.3.2rc1-1", Track::Beta));
+        assert!(!leaving_track("0.3.1-2", Track::Stable));
+    }
     #[test]
     fn aliases_cannot_be_other_packages() {
         assert!(managed("breadlock") && managed("breadgreet"));
