@@ -69,6 +69,8 @@ fn fallback_runtime_dir() -> String {
     "/run/user/1000".to_string()
 }
 
+const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
+
 /// Send `request` (e.g. `"j/activewindow"`, `"j/monitors"`) to the socket1
 /// IPC socket and return the raw response body. Blocking/synchronous: this
 /// matches every current consumer (breadbox, breadclip), which call it from
@@ -80,9 +82,13 @@ fn fallback_runtime_dir() -> String {
 /// wedged or mid-reload could otherwise hang this call, and every current
 /// caller runs it on the GTK main thread, so a hang here freezes the whole
 /// UI, not just this query.
-const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(2);
-
+///
+/// In Knead this answers from Knead instead, in the same form: see
+/// [`crate::knead`].
 pub fn request(request: &str) -> Option<String> {
+    if let Some(answer) = crate::knead::hyprland_request(request) {
+        return answer;
+    }
     let socket = socket_path(Socket::Request)?;
     let mut stream = UnixStream::connect(&socket).ok()?;
     stream.set_read_timeout(Some(REQUEST_TIMEOUT)).ok()?;
