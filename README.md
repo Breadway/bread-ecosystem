@@ -49,6 +49,7 @@ The table below is generated from [`registry/bread-ecosystem.toml`](registry/bre
 | `breadboard-cli` | Command line and terminal UI for breadboard (Client package, not included in the BOS ISO) |
 | `breadboard-desktop` | Native desktop shell for breadboard (Client package, not included in the BOS ISO) |
 | `crustd` | Tiered, power-efficient presence detection daemon for Bread (Bakery product; laptop presence daemon, not included in the BOS ISO) |
+| `breadbin` | The files app for Bread OS, also as the file picker of other programs |
 
 <!-- gen-readme-products:end -->
 
