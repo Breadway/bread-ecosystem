@@ -8,6 +8,85 @@ homepage = "https://breadway.dev"
 dl_base = "https://dl.breadway.dev"
 
 [[products]]
+name = "klipper-mcp"
+repo = "Breadway/bread-ecosystem"
+description = "Authenticated loopback launcher for a separately installed Klipper MCP server"
+notes = "requires a configured Klipper MCP checkout"
+system_deps = ["python"]
+
+[[products]]
+name = "mcp-agent"
+repo = "Breadway/bread-ecosystem"
+description = "Authenticated loopback MCP agent for trusted hosts"
+notes = "server only, manual activation"
+
+[[products]]
+name = "qbittorrent-mcp"
+repo = "Breadway/bread-ecosystem"
+description = "qBittorrent WebUI MCP server"
+system_deps = ["nodejs"]
+
+[[products]]
+name = "nextcloud-mcp"
+repo = "Breadway/bread-ecosystem"
+description = "Launcher for the upstream Nextcloud MCP server"
+system_deps = ["nodejs", "uv"]
+
+[[products]]
+name = "breadboard-mcp"
+repo = "Breadway/bread-ecosystem"
+description = "Breadboard issue tracker MCP server"
+system_deps = ["nodejs"]
+
+[[products]]
+name = "bread-mcp"
+repo = "Breadway/bread-ecosystem"
+description = "Bread daemon MCP server"
+bread_deps = ["bread"]
+
+[[products]]
+name = "cups-mcp"
+repo = "Breadway/bread-ecosystem"
+description = "CUPS printing MCP server"
+system_deps = ["cups"]
+
+[[products]]
+name = "tailscale-mcp"
+repo = "Breadway/bread-ecosystem"
+description = "Read-only Tailscale MCP server"
+system_deps = ["tailscale"]
+
+[[products]]
+name = "forgejo-mcp"
+repo = "Breadway/bread-ecosystem"
+description = "Forgejo repository and issue MCP server"
+
+[[products]]
+name = "desktop-control-mcp"
+repo = "Breadway/bread-ecosystem"
+description = "Wayland desktop control MCP server for Hyprland"
+system_deps = ["nodejs", "hyprland", "ydotool", "grim", "slurp", "wl-clipboard"]
+
+[[products]]
+name = "bridge-designer-mcp"
+repo = "Breadway/bread-ecosystem"
+description = "Bridge Designer analysis and design MCP server"
+system_deps = ["nodejs"]
+
+[[products]]
+name = "opencode-agents-mcp"
+repo = "Breadway/bread-ecosystem"
+description = "OpenCode session management MCP server"
+system_deps = ["nodejs"]
+
+[[products]]
+name = "mcp-3d-modeler"
+repo = "Breadway/bread-ecosystem"
+description = "CAD and mesh modeling MCP server"
+system_deps = ["uv", "python"]
+optional_system_deps = ["blender", "openscad"]
+
+[[products]]
 name = "bakery"
 repo = "Breadway/bread-ecosystem"
 description = "Bread ecosystem package manager"

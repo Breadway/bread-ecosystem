@@ -1,0 +1,16 @@
+{
+  "name": "mcp-qbittorrent",
+  "version": "1.0.0",
+  "description": "stdio MCP server for the qBittorrent WebUI (WebUI API v2): list/info torrents, add by magnet or http URL, pause, resume, delete, transfer stats, app version",
+  "private": true,
+  "type": "module",
+  "main": "index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.4.3"
+  },
+  "license": "MIT"
+}

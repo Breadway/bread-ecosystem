@@ -1,0 +1,33 @@
+{
+  "name": "bridge-designer-mcp",
+  "version": "1.0.0",
+  "description": "MCP server for ASCE Bridge Designer: design, analyze, and save .bdc files using the official engine",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "main": "dist/index.cjs",
+  "bin": {
+    "bridge-designer-mcp": "dist/index.cjs"
+  },
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node dist/index.cjs"
+  },
+  "dependencies": {
+    "@angular/core": "^20.1.6",
+    "@modelcontextprotocol/sdk": "^1.12.0",
+    "gl-matrix": "^3.4.3",
+    "injection-js": "^2.6.1",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "~7.8.0",
+    "zod": "^3.24.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.15.29",
+    "esbuild": "^0.27.3",
+    "esbuild-plugin-tsc": "^0.5.0",
+    "typescript": "~5.8.3"
+  },
+  "allowScripts": {
+    "esbuild@0.27.7": true
+  }
+}

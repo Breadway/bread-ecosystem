@@ -15,6 +15,7 @@ mod manifest;
 mod prefix;
 mod snapshots;
 mod state;
+mod system;
 mod track;
 mod ui;
 
@@ -125,6 +126,9 @@ enum TrackCmd {
 
 fn main() -> Result<()> {
     let cli = Cli::parse();
+    if system::dispatch(&cli.command, cli.dry_run, cli.no_hooks)? {
+        return Ok(());
+    }
     if matches!(cli.command, Cmd::Capabilities) {
         println!("snapper-transactions-v1");
         if snapshots::enabled(&prefix::resolve(cli.bin_dir)) {
@@ -286,6 +290,10 @@ fn install_with_deps(
     dry_run: bool,
     visited: &mut HashSet<String>,
 ) -> Result<()> {
+    anyhow::ensure!(
+        !system::managed(name),
+        "{name} is managed by pacman; install separately"
+    );
     if !visited.insert(name.to_string()) {
         return Ok(());
     }
@@ -570,6 +578,7 @@ fn catalog_row(pkg: &manifest::Package, state: &state::State) -> ui::CatalogRow 
 }
 
 fn cmd_list(installed_only: bool, track: Track) -> Result<()> {
+    system::catalog(installed_only);
     let state = state::State::load()?;
 
     if installed_only {
@@ -626,6 +635,11 @@ fn cmd_search(query: &str, track: Track) -> Result<()> {
     let state = state::State::load()?;
     let index = manifest::load(false, track)?;
     let needle = query.to_lowercase();
+    let system_match = matches_search("breadlock", "breadgreet login locker pacman", &needle)
+        && Path::new("/usr/bin/pacman").exists();
+    if system_match {
+        system::catalog(false);
+    }
 
     let mut names: Vec<&str> = index
         .packages
@@ -636,6 +650,9 @@ fn cmd_search(query: &str, track: Track) -> Result<()> {
     names.sort();
 
     if names.is_empty() {
+        if system_match {
+            return Ok(());
+        }
         println!("{}", ui::dim(&format!("no packages matched '{query}'")));
         return Ok(());
     }
