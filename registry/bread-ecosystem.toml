@@ -197,3 +197,8 @@ notes = "Bakery product; laptop presence daemon, not included in the BOS ISO"
 name = "breadbin"
 repo = "Breadway/breadbin"
 description = "The files app for Bread OS, also as the file picker of other programs"
+
+[[products]]
+name = "breadcode"
+repo = "Breadway/breadcode"
+description = "A native frontend for OpenCode, built for Knead and Bread OS"
