@@ -14,11 +14,8 @@ use crate::ui;
 /// `binary.sha256`, so that's the value to return.
 pub fn fetch_and_place(binary: &Binary, dest: &Path) -> Result<String> {
     ui::step("downloading", &binary.name);
-    let bytes = fetch_binary(&binary.dl_url, &binary.github_url)
+    let bytes = fetch_binary(&binary.dl_url, &binary.github_url, &binary.sha256)
         .with_context(|| format!("downloading {}", binary.name))?;
-
-    verify_sha256(&bytes, &binary.sha256)
-        .with_context(|| format!("checksum mismatch for {}", binary.name))?;
 
     crate::prefix::write_bytes(dest, &bytes, 0o755)
         .with_context(|| format!("placing binary at {}", dest.display()))?;

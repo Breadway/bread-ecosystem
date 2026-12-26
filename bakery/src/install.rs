@@ -3,9 +3,10 @@ use std::collections::HashMap;
 #[cfg(not(test))]
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
+#[cfg(test)]
 use std::process::Command;
 
-use crate::download::{fetch_and_place, verify_sha256};
+use crate::download::fetch_and_place;
 use crate::manifest::{fetch_binary, Package, Service};
 use crate::prefix::{self, Layout};
 use crate::state::{InstalledPackage, State};
@@ -77,12 +78,7 @@ pub fn install_package(
 ) -> Result<()> {
     ensure_safe_component(&pkg.name, "package name")?;
 
-    // 1. Download and verify all binaries. On an update (not a fresh
-    // install), back up the current binary first (best-effort, feeding
-    // `bakery rollback`) before it's overwritten below. Backups stay
-    // per-user under ~/.local/state even when the live binary is in
-    // /usr/local/bin, so a snapper snapshot of `@` plus this local copy
-    // is enough to roll back; no second snapshot system.
+    // All binaries must verify before the generation becomes eligible for placement.
     let stage = tempfile::tempdir()?;
     let mut binary_names = Vec::new();
     let mut binary_sha256 = HashMap::new();
@@ -96,9 +92,6 @@ pub fn install_package(
         binary_sha256.insert(install_name.to_string(), sha256);
     }
 
-    // 2. Scaffold config dir + download example file. Config stays
-    // per-user (~/.config) regardless of prefix: it's authored content,
-    // not bakery-placed bits.
     let next = InstalledPackage {
         name: pkg.name.clone(),
         version: pkg.version.clone(),
@@ -176,8 +169,6 @@ pub fn install_package(
             }
         }
 
-        // 8. Record in state, under an exclusive lock so a concurrent `bakery`
-        // invocation can't clobber this install's record with its own.
         Ok(())
     })?;
     println!("  {}", ui::ok(&format!("{} installed", pkg.name)));
@@ -195,7 +186,7 @@ pub fn remove_package(
 ) -> Result<()> {
     // A dry run must not enter the write transaction: with_lock persists the
     // state even when its callback only reads it.
-    let installed = State::load()?.packages.remove(pkg_name);
+    let installed = State::load()?.packages.get(pkg_name).cloned();
     let installed = match installed {
         Some(p) => p,
         None => {
@@ -285,13 +276,13 @@ pub fn remove_package(
             let unit_path = service_dir.join(unit);
             if confirm_remove_unit(unit, assume_yes) {
                 if !no_hooks {
-                    let _ = Command::new("systemctl")
+                    let _ = crate::bounded("systemctl", 60)
                         .args(["--user", "disable", "--now", unit])
                         .status();
                 }
                 prefix::remove_file(&unit_path)?;
                 if !no_hooks {
-                    let _ = Command::new("systemctl")
+                    let _ = crate::bounded("systemctl", 60)
                         .args(["--user", "daemon-reload"])
                         .status();
                 }
@@ -368,8 +359,13 @@ fn remove_purged_path(
     assume_yes: bool,
     failures: &mut Vec<String>,
 ) {
-    if !path.exists() {
-        return;
+    match path.try_exists() {
+        Ok(false) if !path.is_symlink() => return,
+        Err(error) => {
+            failures.push(format!("{}: {error}", path.display()));
+            return;
+        }
+        _ => {}
     }
     if !confirm(
         &format!("  remove {label} at {}?", path.display()),
@@ -399,35 +395,15 @@ fn scaffold_config(cfg: &crate::manifest::ConfigScaffold, pkg: &Package) -> Resu
         let dest = dir.join(example);
         if !dest.exists() {
             if let Some((primary, fallback)) = pkg.artifact_urls(example) {
-                match fetch_binary(&primary, &fallback) {
-                    Ok(bytes) => match &cfg.example_sha256 {
-                        Some(expected) => match verify_sha256(&bytes, expected) {
-                            Ok(()) => {
-                                std::fs::write(&dest, &bytes)
-                                    .with_context(|| format!("writing {}", dest.display()))?;
-                                ui::step("config", &dest.display().to_string());
-                            }
-                            Err(e) => {
-                                eprintln!(
-                                    "  {}",
-                                    ui::warn(&format!(
-                                        "checksum mismatch for example config {example}: {e}, not installed"
-                                    ))
-                                );
-                                ui::step("config", &dir.display().to_string());
-                            }
-                        },
-                        None => {
-                            eprintln!(
-                                "  {}",
-                                ui::warn(&format!(
-                                    "index.json has no sha256 for example config \
-                                     {example}, refusing to install an unverified download"
-                                ))
-                            );
-                            ui::step("config", &dir.display().to_string());
-                        }
-                    },
+                match fetch_binary(
+                    &primary,
+                    &fallback,
+                    cfg.example_sha256.as_deref().unwrap_or_default(),
+                ) {
+                    Ok(bytes) => {
+                        std::fs::write(&dest, &bytes)?;
+                        ui::step("config", &dest.display().to_string());
+                    }
                     Err(e) => {
                         eprintln!(
                             "  {}",
@@ -471,7 +447,7 @@ fn fetch_verify_write(
         );
         return Ok(());
     };
-    let bytes = match fetch_binary(&primary, &fallback) {
+    let bytes = match fetch_binary(&primary, &fallback, sha256.as_deref().unwrap_or_default()) {
         Ok(b) => b,
         Err(e) => {
             eprintln!(
@@ -481,25 +457,6 @@ fn fetch_verify_write(
             return Ok(());
         }
     };
-    let Some(expected) = sha256 else {
-        eprintln!(
-            "  {}",
-            ui::warn(&format!(
-                "index.json has no sha256 for {label} {filename}, \
-                 refusing to install an unverified download"
-            ))
-        );
-        return Ok(());
-    };
-    if let Err(e) = verify_sha256(&bytes, expected) {
-        eprintln!(
-            "  {}",
-            ui::warn(&format!(
-                "checksum mismatch for {label} {filename}: {e}, not installed"
-            ))
-        );
-        return Ok(());
-    }
     prefix::write_bytes(dest, &bytes, 0o644)
         .with_context(|| format!("writing {}", dest.display()))?;
     ui::step("installed", &format!("{label}  {}", dest.display()));
@@ -600,7 +557,8 @@ fn fetch_extract_archive(
 /// symlink or `../` entry walking the extraction outside `dest_dir`; this
 /// closes that gap before `tar` ever touches disk.
 fn verify_archive_paths(archive_path: &Path) -> Result<()> {
-    let output = Command::new("tar")
+    let output = crate::bounded("tar", 120)
+        .env("LC_ALL", "C")
         .arg("tvf")
         .arg(archive_path)
         .output()
@@ -634,6 +592,9 @@ fn verify_archive_paths(archive_path: &Path) -> Result<()> {
         if is_symlink {
             bail!("refusing to extract archive: entry '{path}' is a symlink");
         }
+        if !perms.starts_with(['-', 'd']) {
+            bail!("refusing to extract archive: unsupported entry type {perms}");
+        }
         if path.starts_with('/') || path.split('/').any(|c| c == "..") {
             bail!("refusing to extract archive: entry '{path}' has an unsafe path");
         }
@@ -646,9 +607,7 @@ fn fetch_and_verify_unit(pkg: &Package, svc: &Service) -> Result<Vec<u8>> {
     let (primary, fallback) = pkg
         .artifact_urls(&svc.unit)
         .ok_or_else(|| anyhow::anyhow!("no artifact URL to download {}", svc.unit))?;
-    let bytes = fetch_binary(&primary, &fallback)?;
-    verify_sha256(&bytes, &svc.sha256)?;
-    Ok(bytes)
+    fetch_binary(&primary, &fallback, &svc.sha256)
 }
 
 fn install_service(svc: &Service, layout: &Layout, pkg: &Package, no_hooks: bool) -> Result<()> {
@@ -671,7 +630,7 @@ fn install_service(svc: &Service, layout: &Layout, pkg: &Package, no_hooks: bool
     match fetch_and_verify_unit(pkg, svc) {
         Ok(bytes) => {
             let text = String::from_utf8_lossy(&bytes);
-            let patched = patch_exec_start_text(&text, &layout.bin_dir);
+            let patched = patch_exec_start_text(&text, &layout.bin_dir, pkg);
             prefix::write_bytes(&unit_path, patched.as_bytes(), 0o644)
                 .with_context(|| format!("writing {}", unit_path.display()))?;
             ui::step("unit", &unit_path.display().to_string());
@@ -685,7 +644,7 @@ fn install_service(svc: &Service, layout: &Layout, pkg: &Package, no_hooks: bool
                         svc.unit
                     ))
                 );
-                patch_exec_start(&unit_path, &layout.bin_dir)?;
+                patch_exec_start(&unit_path, &layout.bin_dir, pkg)?;
             } else {
                 eprintln!(
                     "  {}",
@@ -702,7 +661,7 @@ fn install_service(svc: &Service, layout: &Layout, pkg: &Package, no_hooks: bool
     if no_hooks {
         return Ok(());
     }
-    if !Command::new("systemctl")
+    if !crate::bounded("systemctl", 60)
         .args(["--user", "daemon-reload"])
         .status()
         .map(|s| s.success())
@@ -712,14 +671,14 @@ fn install_service(svc: &Service, layout: &Layout, pkg: &Package, no_hooks: bool
     }
 
     if svc.enable {
-        let already_active = Command::new("systemctl")
+        let already_active = crate::bounded("systemctl", 60)
             .args(["--user", "is-active", "--quiet", &svc.unit])
             .status()
             .map(|s| s.success())
             .unwrap_or(false);
 
         if already_active {
-            if Command::new("systemctl")
+            if crate::bounded("systemctl", 60)
                 .args(["--user", "restart", &svc.unit])
                 .status()
                 .map(|s| s.success())
@@ -729,7 +688,7 @@ fn install_service(svc: &Service, layout: &Layout, pkg: &Package, no_hooks: bool
             } else {
                 eprintln!("  {}", ui::warn(&format!("failed to restart {}", svc.unit)));
             }
-        } else if Command::new("systemctl")
+        } else if crate::bounded("systemctl", 60)
             .args(["--user", "enable", "--now", &svc.unit])
             .status()
             .map(|s| s.success())
@@ -744,33 +703,55 @@ fn install_service(svc: &Service, layout: &Layout, pkg: &Package, no_hooks: bool
     Ok(())
 }
 
-fn patch_exec_start(unit_path: &Path, bin_dir: &Path) -> Result<()> {
+fn patch_exec_start(unit_path: &Path, bin_dir: &Path, pkg: &Package) -> Result<()> {
     let text = std::fs::read_to_string(unit_path)?;
-    let output = patch_exec_start_text(&text, bin_dir);
+    let output = patch_exec_start_text(&text, bin_dir, pkg);
     prefix::write_bytes(unit_path, output.as_bytes(), 0o644)?;
     Ok(())
 }
 
-fn patch_exec_start_text(text: &str, bin_dir: &Path) -> String {
+fn patch_exec_start_text(text: &str, bin_dir: &Path, pkg: &Package) -> String {
     let patched: String = text
         .lines()
         .map(|line| {
-            if line.trim_start().starts_with("ExecStart=") {
-                let rest = line.split_once('=').map(|(_, v)| v).unwrap_or("");
-                let argv: Vec<&str> = rest.split_whitespace().collect();
-                if let Some(bin_name) = argv.first().and_then(|p| Path::new(p).file_name()) {
-                    let new_path = bin_dir.join(bin_name);
-                    let args: Vec<&str> = argv.iter().skip(1).copied().collect();
-                    if args.is_empty() {
-                        format!("ExecStart={}", new_path.display())
-                    } else {
-                        format!("ExecStart={} {}", new_path.display(), args.join(" "))
-                    }
-                } else {
-                    line.to_string()
-                }
+            let Some((key, command)) = line.split_once('=') else {
+                return line.to_owned();
+            };
+            if !matches!(key.trim(), "ExecStart" | "ExecStartPre" | "ExecStartPost") {
+                return line.to_owned();
+            }
+            let cmd = command
+                .trim_start()
+                .trim_start_matches(['-', '@', '+', '!', ':']);
+            let end = cmd.find(char::is_whitespace).unwrap_or(cmd.len());
+            let (executable, args) = cmd.split_at(end);
+            // Preserve modifiers and the original argument string verbatim.
+            if !(executable.starts_with('/') || executable.starts_with("%h/"))
+                || executable.contains(['\\', '"', '\'', '$'])
+            {
+                return line.to_owned();
+            }
+            let Some(bin) = Path::new(executable).file_name() else {
+                return line.to_owned();
+            };
+            if !pkg
+                .binaries
+                .iter()
+                .any(|b| bin == strip_arch_suffix(&b.name))
+            {
+                return line.to_owned();
+            }
+            let path = bin_dir.join(bin);
+            let path = path
+                .to_string_lossy()
+                .replace('%', "%%")
+                .replace('\\', "\\\\")
+                .replace('"', "\\\"");
+            let prefix = &command[..command.len() - cmd.len()];
+            if path.contains(char::is_whitespace) {
+                format!("{key}={prefix}\"{path}\"{args}")
             } else {
-                line.to_string()
+                format!("{key}={prefix}{path}{args}")
             }
         })
         .collect::<Vec<_>>()
@@ -784,7 +765,7 @@ fn patch_exec_start_text(text: &str, bin_dir: &Path) -> String {
 
 fn run_hook(cmd: &str, pkg_name: &str) -> Result<()> {
     ui::step("hook", cmd);
-    let status = Command::new("sh")
+    let status = crate::bounded("sh", 300)
         .args(["-c", cmd])
         .status()
         .with_context(|| format!("running post_install hook for {pkg_name}"))?;
@@ -1189,7 +1170,9 @@ mod tests {
         let dir = tempdir().unwrap();
         let path = dir.path().join("test.service");
         fs::write(&path, "[Service]\nExecStart=/old/path/bin arg1 arg2\n").unwrap();
-        patch_exec_start(&path, Path::new("/new/bin")).unwrap();
+        let mut pkg = test_package("");
+        pkg.binaries[0].name = "bin".into();
+        patch_exec_start(&path, Path::new("/new/bin"), &pkg).unwrap();
         let out = fs::read_to_string(&path).unwrap();
         assert!(out.contains("ExecStart=/new/bin/bin arg1 arg2"));
         assert!(out.ends_with('\n'));
@@ -1200,7 +1183,9 @@ mod tests {
         let dir = tempdir().unwrap();
         let path = dir.path().join("test.service");
         fs::write(&path, "[Service]\nExecStart=/old/path/daemon\n").unwrap();
-        patch_exec_start(&path, Path::new("/usr/local/bin")).unwrap();
+        let mut pkg = test_package("");
+        pkg.binaries[0].name = "daemon".into();
+        patch_exec_start(&path, Path::new("/usr/local/bin"), &pkg).unwrap();
         let out = fs::read_to_string(&path).unwrap();
         assert!(out.contains("ExecStart=/usr/local/bin/daemon"));
         assert!(!out.contains("daemon "));
@@ -1211,10 +1196,86 @@ mod tests {
         let dir = tempdir().unwrap();
         let path = dir.path().join("test.service");
         fs::write(&path, "[Unit]\nDescription=foo\nExecStart=/bin/foo\n").unwrap();
-        patch_exec_start(&path, Path::new("/usr/bin")).unwrap();
+        let mut pkg = test_package("");
+        pkg.binaries[0].name = "foo".into();
+        patch_exec_start(&path, Path::new("/usr/bin"), &pkg).unwrap();
         let out = fs::read_to_string(&path).unwrap();
         assert!(out.contains("Description=foo"));
         assert!(out.contains("ExecStart=/usr/bin/foo"));
+    }
+
+    #[test]
+    fn keep_wrapper_and_argument_quoting() {
+        for key in ["ExecStart", "ExecStartPre", "ExecStartPost"] {
+            let unit = format!("{key}=-@%h/.local/bin/breadhelp arg0  --flag");
+            assert_eq!(
+                patch_exec_start_text(&unit, Path::new("/new"), &test_package("")),
+                format!("{key}=-@/new/breadhelp arg0  --flag")
+            );
+        }
+        let input = "ExecStart=/usr/bin/env breadhelp\nExecStart=/old/breadhelp   'a  b'\n";
+        assert_eq!(
+            patch_exec_start_text(input, Path::new("/new"), &test_package("")),
+            "ExecStart=/usr/bin/env breadhelp\nExecStart=/new/breadhelp   'a  b'\n"
+        );
+    }
+
+    #[test]
+    fn verified_fallback_on_corrupt_primary() {
+        let digest = hex::encode(sha2::Sha256::digest(b"good"));
+        assert_eq!(
+            fetch_binary(&serve_once(b"bad"), &serve_once(b"good"), &digest).unwrap(),
+            b"good"
+        );
+        assert!(fetch_binary(&serve_once(b"bad"), &serve_once(b"also bad"), &digest).is_err());
+    }
+
+    #[test]
+    fn reject_special_archive_entries() {
+        let tmp = tempdir().unwrap();
+        let path = tmp.path().join("fixture.tar");
+        for kind in ["CHRTYPE", "FIFOTYPE", "LNKTYPE"] {
+            assert!(Command::new("python3").arg("-c").arg("import sys,tarfile\nwith tarfile.open(sys.argv[1],'w') as t:\n i=tarfile.TarInfo('member'); i.type=getattr(tarfile,sys.argv[2]); i.linkname='target'; t.addfile(i)").arg(&path).arg(kind).status().unwrap().success());
+            assert!(verify_archive_paths(&path)
+                .unwrap_err()
+                .to_string()
+                .contains("unsupported entry"));
+        }
+    }
+
+    #[test]
+    fn service_hooks_obey_flag() {
+        // Isolate PATH and XDG changes from other tests in the same process.
+        if std::env::var_os("BAKERY_TEST_CHILD").is_none() {
+            let dir = tempdir().unwrap();
+            let stub = dir.path().join("systemctl");
+            fs::write(&stub, "#!/bin/sh\necho \"$*\" >> \"$HOME/log\"\n").unwrap();
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&stub, fs::Permissions::from_mode(0o755)).unwrap();
+            assert!(Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "install::tests::service_hooks_obey_flag"])
+                .env("BAKERY_TEST_CHILD", "1")
+                .env("HOME", dir.path())
+                .env("PATH", dir.path())
+                .env("XDG_CONFIG_HOME", dir.path())
+                .status()
+                .unwrap()
+                .success());
+            return;
+        }
+        let home = dirs::home_dir().unwrap();
+        let layout = Layout::user_default(None);
+        let bytes = b"[Service]\nExecStart=/old/breadhelp\n";
+        let svc = Service {
+            unit: "example.service".into(),
+            enable: true,
+            sha256: hex::encode(sha2::Sha256::digest(bytes)),
+        };
+        for skip in [true, false] {
+            install_service(&svc, &layout, &test_package(&serve_once(bytes)), skip).unwrap();
+            assert!(layout.systemd_user_dir.join(&svc.unit).exists());
+            assert_eq!(home.join("log").exists(), !skip);
+        }
     }
 
     #[test]

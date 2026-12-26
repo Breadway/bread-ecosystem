@@ -1,17 +1,11 @@
 //! Optional Snapper pairs around a whole package command, including failures.
 use crate::prefix::Layout;
-use serde::Deserialize;
+
 use std::io;
 use std::path::Path;
-use std::process::{Command, Output, Stdio};
+use std::process::{Output, Stdio};
 
 type Runner = Box<dyn FnMut(&[String]) -> io::Result<Output>>;
-
-#[derive(Default, Deserialize)]
-struct Config {
-    #[serde(default)]
-    snapper_configs: Vec<String>,
-}
 
 pub struct Transaction {
     pairs: Vec<(String, u64)>,
@@ -134,7 +128,7 @@ fn configured(path: &Path) -> Vec<String> {
             return Vec::new();
         }
     };
-    let config: Config = match toml::from_str(&text) {
+    let config = match crate::prefix::parse_config(&text) {
         Ok(config) => config,
         Err(error) => {
             warn("config", &error.to_string());
@@ -157,7 +151,7 @@ fn configured(path: &Path) -> Vec<String> {
 }
 
 fn run_snapper(args: &[String]) -> io::Result<Output> {
-    let output = Command::new("/usr/bin/snapper")
+    let output = crate::bounded("/usr/bin/snapper", 120)
         .args(args)
         .stdin(Stdio::null())
         .output()?;
@@ -165,7 +159,7 @@ fn run_snapper(args: &[String]) -> io::Result<Output> {
         return Ok(output);
     }
     // No interactive password prompts, including from GUI package updates.
-    match Command::new("/usr/bin/sudo")
+    match crate::bounded("/usr/bin/sudo", 120)
         .args(["-n", "/usr/bin/snapper"])
         .args(args)
         .stdin(Stdio::null())

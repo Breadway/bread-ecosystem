@@ -10,6 +10,23 @@ use std::{collections::HashSet, fs, path::Path};
 
 const META: &str = ".bakery-generation.json";
 
+#[test]
+fn late_failure_restores_overwritten_and_removes_new_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let stage = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("first"), "old").unwrap();
+    for name in ["first", "second"] {
+        fs::write(stage.path().join(name), "new").unwrap();
+    }
+    let next=serde_json::from_value(serde_json::json!({"name":"test","version":"1","binaries":["first","second"],"services":[],"installed_at":""})).unwrap();
+    let result = apply(None, next, stage.path(), dir.path(), || {
+        bail!("injected failure")
+    });
+    assert_eq!(result.unwrap_err().to_string(), "injected failure");
+    assert_eq!(fs::read(dir.path().join("first")).unwrap(), b"old");
+    assert!(!dir.path().join("second").exists());
+}
+
 fn validate(pkg: &InstalledPackage) -> Result<()> {
     safe(&pkg.name, "package")?;
     safe(&pkg.version, "version")?;
@@ -61,7 +78,7 @@ pub fn apply(
     let undo = tempfile::tempdir()?;
     for name in &names {
         let path = dir.join(name);
-        if path.try_exists()? {
+        if path.try_exists()? || path.is_symlink() {
             ensure!(
                 path.symlink_metadata()?.is_file(),
                 "expected regular file: {}",
@@ -78,11 +95,14 @@ pub fn apply(
         for name in &names {
             let path = dir.join(name);
             if next.binaries.contains(name) {
-                prefix::write_bytes(&path, &fs::read(source.join(name))?, 0o755)?;
+                let bytes = fs::read(source.join(name))?;
+                // A privileged install can fail after opening its destination.
+                changed.push(name);
+                prefix::write_bytes(&path, &bytes, 0o755)?;
             } else {
                 prefix::remove_file(&path)?;
+                changed.push(name);
             }
-            changed.push(name);
         }
         setup()?;
         State::with_lock(|state| {

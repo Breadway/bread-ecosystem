@@ -1,3 +1,12 @@
+// GNU timeout supervises the entire process group, including hook children.
+fn bounded(program: &str, seconds: u32) -> std::process::Command {
+    let mut cmd = std::process::Command::new("/usr/bin/timeout");
+    cmd.arg("--kill-after=5s")
+        .arg(format!("{seconds}s"))
+        .arg(program);
+    cmd
+}
+
 mod doctor;
 mod download;
 mod generation;
@@ -156,7 +165,7 @@ fn main() -> Result<()> {
     let mut transaction = snapshots::Transaction::begin(&layout, operation, dry_run);
     let result = (|| match cli.command {
         Cmd::Install { packages } => {
-            let index = manifest::load(true, track)?;
+            let index = manifest::plan_index(track, dry_run)?;
             for pkg in &packages {
                 cmd_install(&index, pkg, &layout, track, no_hooks, assume_yes, dry_run)?;
             }
@@ -264,8 +273,8 @@ fn cmd_install(
     )
 }
 
-/// Recursively installs `name` and any bread_deps, skipping already-installed
-/// packages. The `visited` set prevents cycles.
+/// Walk the entire dependency graph, including already-installed packages.
+/// The visited set prevents cycles and repeated work for shared dependencies.
 #[allow(clippy::too_many_arguments)]
 fn install_with_deps(
     index: &manifest::Index,
@@ -285,7 +294,7 @@ fn install_with_deps(
         .get(name)
         .ok_or_else(|| anyhow::anyhow!("unknown package: {name}"))?;
 
-    // Install bread_deps first (skip those already recorded in state).
+    // A current dependency may itself require an updated dependency.
     let state = state::State::load()?;
     for dep in pkg.bread_deps.clone() {
         if !visited.contains(&dep) {
@@ -417,7 +426,7 @@ fn cmd_update(
     assume_yes: bool,
     dry_run: bool,
 ) -> Result<()> {
-    let index = manifest::load(true, track)?;
+    let index = manifest::plan_index(track, dry_run)?;
     let state = state::State::load()?;
     let bulk_update = all || name.is_none();
 
@@ -707,7 +716,15 @@ fn report_layout(layout: &prefix::Layout) {
 fn cmd_doctor(name: Option<&str>, track: Track, layout: &prefix::Layout) -> Result<()> {
     let index = manifest::load(false, track)?;
     let state = state::State::load()?;
+    diagnose(name, layout, &index, &state)
+}
 
+fn diagnose(
+    name: Option<&str>,
+    layout: &prefix::Layout,
+    index: &manifest::Index,
+    state: &state::State,
+) -> Result<()> {
     let targets: Vec<String> = match name {
         Some(n) => {
             if index.get(n).is_none() {
@@ -995,6 +1012,75 @@ mod tests {
             data_archive: None,
             data_archive_sha256: None,
         }
+    }
+
+    #[test]
+    fn dependencies_follow_active_track_even_for_a_current_parent() {
+        if std::env::var_os("BAKERY_TEST_DEP_CHILD").is_none() {
+            let dir = tempdir().unwrap();
+            assert!(std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "tests::dependencies_follow_active_track_even_for_a_current_parent"
+                ])
+                .env("BAKERY_TEST_DEP_CHILD", "1")
+                .env("XDG_STATE_HOME", dir.path())
+                .status()
+                .unwrap()
+                .success());
+            return;
+        }
+        let mut parent = empty_binary_package("parent", "1.0.0", "");
+        parent.bread_deps.push("child".into());
+        let mut child = empty_binary_package("child", "2.0.0", "");
+        child.binaries.clear();
+        let index = manifest::Index {
+            version: "1".into(),
+            packages: [("parent".into(), parent), ("child".into(), child)].into(),
+        };
+        let dir = tempdir().unwrap();
+        let layout = prefix::Layout::from_prefix(dir.path(), None);
+        for old in [None, Some(("1.0.0", "stable")), Some(("3.0.0", "dev"))] {
+            let mut state = state::State::default();
+            for (name, version, track) in [("parent", "1.0.0", "stable")]
+                .into_iter()
+                .chain(old.map(|(v, t)| ("child", v, t)))
+            {
+                state.record(serde_json::from_value(serde_json::json!({"name":name,"version":version,"track":track,"binaries":[],"services":[],"installed_at":""})).unwrap());
+            }
+            state.save().unwrap();
+            cmd_install(&index, "parent", &layout, Track::Stable, true, true, false).unwrap();
+            let after = state::State::load().unwrap();
+            assert_eq!(after.packages["child"].version, "2.0.0");
+            assert_eq!(after.packages["child"].track, Track::Stable);
+        }
+    }
+
+    #[test]
+    fn doctor_reports_missing_deps_and_files() {
+        let dir = tempdir().unwrap();
+        let layout = prefix::Layout::from_prefix(dir.path(), None);
+        let mut pkg = empty_binary_package("app", "1.0.0", "");
+        let mut state = state::State::default();
+        state.record(serde_json::from_value(serde_json::json!({"name":"app","version":"1.0.0","binaries":["app"],"services":[],"installed_at":""})).unwrap());
+        let check = |pkg: manifest::Package| {
+            diagnose(
+                None,
+                &layout,
+                &manifest::Index {
+                    version: "1".into(),
+                    packages: [("app".to_string(), pkg)].into(),
+                },
+                &state,
+            )
+        };
+        assert!(check(pkg.clone()).is_err());
+        fs::create_dir_all(&layout.bin_dir).unwrap();
+        fs::write(layout.bin_dir.join("app"), "app").unwrap();
+        assert!(check(pkg.clone()).is_ok());
+        pkg.system_deps
+            .push("bakery-test-dependency-absent-27189".into());
+        assert!(check(pkg).is_err());
     }
 
     #[test]

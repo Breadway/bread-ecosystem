@@ -50,13 +50,17 @@ fi
 flock "${_lock_fd}"
 
 # Read the product list from the registry TOML instead of a hardcoded array.
-mapfile -t products < <(python3 -c "
+product_list="$(python3 - "${SCRIPT_DIR}/registry/bread-ecosystem.toml" <<'PY'
 import tomllib, sys
-with open('${SCRIPT_DIR}/registry/bread-ecosystem.toml', 'rb') as f:
+with open(sys.argv[1], 'rb') as f:
     d = tomllib.load(f)
+if not d['products']:
+    raise ValueError('empty product registry')
 for p in d['products']:
     print(p['name'], p['repo'])
-")
+PY
+)"
+mapfile -t products <<<"$product_list"
 
 # Build a JSON package entry for one product.
 # $1 = product name, $2 = github repo slug
@@ -121,6 +125,8 @@ for key in ['system_deps', 'optional_system_deps', 'bread_deps', 'post_install']
     if not isinstance(values, list) or not all(isinstance(x, str) for x in values):
         raise ValueError(f'{key} must be a string array')
     result[key] = values
+if not isinstance(data.get('service', []), list):
+    raise ValueError('expected service array')
 for svc in data.get('service', []):
     enable = svc.get('enable', False)
     if not isinstance(enable, bool):
@@ -181,6 +187,10 @@ PY
         fi
         local sha256
         sha256="$(awk '{print $1}' "${sha256_path}")"
+        if [[ ! $sha256 =~ ^[0-9a-f]{64}$ ]]; then
+            echo "ERROR: invalid checksum in ${sha256_path}" >&2
+            return 2
+        fi
         local dl_url="${URL_ROOT}/${name}/${version}/${bin_name}"
         # dev/beta builds never get a real GitHub Release (see the dev/beta
         # CI workflows, that step is intentionally skipped for those

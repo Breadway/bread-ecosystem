@@ -16,7 +16,7 @@ use serde::Deserialize;
 use std::ffi::OsStr;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 /// Default user-local prefix when no config/env override is set.
 const DEFAULT_USER_PREFIX: &str = ".local";
@@ -115,8 +115,20 @@ pub fn configured_prefix_from(env_prefix: Option<&str>, config_path: &Path) -> O
 }
 
 #[derive(Debug, Default, Deserialize)]
-struct BakeryConfig {
+pub(crate) struct BakeryConfig {
     prefix: Option<String>,
+    #[serde(default)]
+    pub snapper_configs: Vec<String>,
+    #[serde(flatten)]
+    extra: std::collections::BTreeMap<String, toml::Value>,
+}
+
+pub(crate) fn parse_config(text: &str) -> Result<BakeryConfig, toml::de::Error> {
+    let config: BakeryConfig = toml::from_str(text)?;
+    for key in config.extra.keys() {
+        eprintln!("warning: unknown Bakery configuration key: {key}");
+    }
+    Ok(config)
 }
 
 /// Reads `prefix = "..."` from a bakery config file. Missing file or empty
@@ -137,7 +149,7 @@ pub fn load_config_prefix(path: &Path) -> Option<PathBuf> {
             return None;
         }
     };
-    match toml::from_str::<BakeryConfig>(&text) {
+    match parse_config(&text) {
         Ok(cfg) => cfg
             .prefix
             .as_deref()
@@ -296,7 +308,7 @@ pub fn remove_dir_all(path: &Path) -> Result<()> {
 pub fn extract_tar_gz(archive: &Path, dest_dir: &Path) -> Result<()> {
     create_dir_all(dest_dir)?;
     if dir_writable_by_self(dest_dir) {
-        let status = Command::new("tar")
+        let status = crate::bounded("tar", 300)
             .args([
                 "xzf",
                 &archive.to_string_lossy(),
@@ -336,7 +348,7 @@ fn dir_writable_by_self(dir: &Path) -> bool {
 fn run_privileged(program: &Path, args: &[&OsStr], dest: &Path) -> Result<()> {
     // `sudo -n` never prompts; stdin is null so a misconfigured sudoers
     // can't fall through to a password read on a GUI hook's non-tty stdin.
-    let sudo = Command::new("sudo")
+    let sudo = crate::bounded("sudo", 300)
         .arg("-n")
         .arg(program)
         .args(args)
@@ -349,7 +361,10 @@ fn run_privileged(program: &Path, args: &[&OsStr], dest: &Path) -> Result<()> {
     // pkexec pops a polkit dialog: only useful with a display, and the
     // one acceptable password prompt (GUI, not a stolen sudo TTY).
     if has_graphical_session() {
-        let pk = Command::new("pkexec").arg(program).args(args).status();
+        let pk = crate::bounded("pkexec", 300)
+            .arg(program)
+            .args(args)
+            .status();
         if matches!(pk, Ok(status) if status.success()) {
             return Ok(());
         }
@@ -427,6 +442,14 @@ mod tests {
         assert_eq!(layout.bin_dir, PathBuf::from("/opt/override/bin"));
         assert_eq!(layout.share_dir, PathBuf::from("/usr/local/share"));
         assert_eq!(layout.systemd_user_dir, PathBuf::from(SYSTEM_USER_UNIT_DIR));
+    }
+
+    #[test]
+    fn config_recognizes_both_sections_and_reports_typos() {
+        let cfg = parse_config("prefx='/typo'\nprefix='/good'\nsnapper_configs=['root']").unwrap();
+        assert_eq!(cfg.prefix.as_deref(), Some("/good"));
+        assert_eq!(cfg.snapper_configs, ["root"]);
+        assert_eq!(cfg.extra.keys().collect::<Vec<_>>(), ["prefx"]);
     }
 
     #[test]

@@ -1,6 +1,5 @@
 use crate::ui;
 use anyhow::Result;
-use std::process::Command;
 use std::{
     os::unix::fs::{MetadataExt, PermissionsExt},
     path::Path,
@@ -17,7 +16,7 @@ pub fn check_selection(pkg: &crate::state::InstalledPackage, bin_dir: &Path) {
     let path = std::env::var_os("PATH").unwrap_or_default();
     let mut selected = Vec::new();
     for unit in &pkg.services {
-        if let Ok(out) = Command::new("systemctl")
+        if let Ok(out) = crate::bounded("systemctl", 5)
             .args(["--user", "show", "-p", "MainPID", "--value", unit])
             .output()
         {
@@ -122,7 +121,7 @@ fn dep_present(pkg: &str) -> bool {
 }
 
 fn pacman_installed(pkg: &str) -> bool {
-    Command::new("pacman")
+    crate::bounded("pacman", 15)
         .args(["-Q", pkg])
         .output()
         .map(|o| o.status.success())
@@ -130,7 +129,7 @@ fn pacman_installed(pkg: &str) -> bool {
 }
 
 fn dpkg_installed(pkg: &str) -> bool {
-    Command::new("dpkg-query")
+    crate::bounded("dpkg-query", 15)
         .args(["-W", "-f=${Status}", pkg])
         .output()
         .map(|o| {
@@ -148,7 +147,7 @@ fn path_has(bin: &str) -> bool {
 }
 
 fn pkg_config_exists(lib: &str) -> bool {
-    Command::new("pkg-config")
+    crate::bounded("pkg-config", 15)
         .arg("--exists")
         .arg(lib)
         .output()
