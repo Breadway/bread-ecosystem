@@ -3,9 +3,10 @@ use std::collections::HashMap;
 #[cfg(not(test))]
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
+#[cfg(test)]
 use std::process::Command;
 
-use crate::download::{fetch_and_place, verify_sha256};
+use crate::download::fetch_and_place;
 use crate::manifest::{fetch_binary, Package, Service};
 use crate::prefix::{self, Layout};
 use crate::state::{InstalledPackage, State};
@@ -19,7 +20,7 @@ use crate::ui;
 /// without a compromised signing key) rather than the primary guard, but
 /// closing the path-traversal class is cheap enough to do anyway before any
 /// of these are joined onto a fixed base directory.
-fn ensure_safe_component(name: &str, what: &str) -> Result<()> {
+pub(crate) fn ensure_safe_component(name: &str, what: &str) -> Result<()> {
     if name.is_empty() || name == "." || name == ".." || name.contains('/') || name.contains('\\') {
         bail!("refusing to install: {what} '{name}' is not a safe filename");
     }
@@ -77,144 +78,102 @@ pub fn install_package(
 ) -> Result<()> {
     ensure_safe_component(&pkg.name, "package name")?;
 
-    // 1. Download and verify all binaries. On an update (not a fresh
-    // install), back up the current binary first (best-effort, feeding
-    // `bakery rollback`) before it's overwritten below. Backups stay
-    // per-user under ~/.local/state even when the live binary is in
-    // /usr/local/bin, so a snapper snapshot of `@` plus this local copy
-    // is enough to roll back; no second snapshot system.
-    let backup_dir = previous.map(|prev| crate::state::backup_dir(&pkg.name, &prev.version));
+    // All binaries must verify before the generation becomes eligible for placement.
+    let stage = tempfile::tempdir()?;
     let mut binary_names = Vec::new();
     let mut binary_sha256 = HashMap::new();
     for bin in &pkg.binaries {
         ensure_safe_component(&bin.name, "binary name")?;
         let install_name = strip_arch_suffix(&bin.name);
-        let dest = layout.bin_dir.join(install_name);
-        if let Some(dir) = &backup_dir {
-            backup_current_binary(dir, install_name, &dest);
-        }
+        ensure_safe_component(install_name, "installed binary")?;
+        let dest = stage.path().join(install_name);
         let sha256 = fetch_and_place(bin, &dest)?;
         binary_names.push(install_name.to_string());
         binary_sha256.insert(install_name.to_string(), sha256);
     }
 
-    // 2. Scaffold config dir + download example file. Config stays
-    // per-user (~/.config) regardless of prefix: it's authored content,
-    // not bakery-placed bits.
-    if let Some(cfg) = &pkg.config {
-        scaffold_config(cfg, pkg)?;
-    }
+    let next = InstalledPackage {
+        name: pkg.name.clone(),
+        version: pkg.version.clone(),
+        binaries: binary_names,
+        services: pkg.services.iter().map(|s| s.unit.clone()).collect(),
+        installed_at: chrono::Utc::now().to_rfc3339(),
+        track,
+        previous_version: previous.and_then(|p| {
+            if p.version == pkg.version {
+                p.previous_version.clone()
+            } else {
+                Some(p.version.clone())
+            }
+        }),
+        binary_sha256,
+    };
+    crate::generation::apply(previous, next, stage.path(), &layout.bin_dir, || {
+        if let Some(cfg) = &pkg.config {
+            scaffold_config(cfg, pkg)?;
+        }
 
-    // 3. Install license file, if declared.
-    if let Some(license) = &pkg.license_file {
-        install_license(pkg, license, layout)?;
-    }
+        // 3. Install license file, if declared.
+        if let Some(license) = &pkg.license_file {
+            install_license(pkg, license, layout)?;
+        }
 
-    // 4. Install desktop entry, if declared.
-    if let Some(desktop) = &pkg.desktop_file {
-        install_desktop_file(pkg, desktop, layout)?;
-    }
+        // 4. Install desktop entry, if declared.
+        if let Some(desktop) = &pkg.desktop_file {
+            install_desktop_file(pkg, desktop, layout)?;
+        }
 
-    // 5. Download + extract data archive, if declared.
-    if let Some(archive) = &pkg.data_archive {
-        install_data_archive(pkg, archive, layout)?;
-    }
+        // 5. Download + extract data archive, if declared.
+        if let Some(archive) = &pkg.data_archive {
+            install_data_archive(pkg, archive, layout)?;
+        }
 
-    // 6. Install systemd user units.
-    let mut service_names = Vec::new();
-    for svc in &pkg.services {
-        install_service(svc, layout, pkg)?;
-        service_names.push(svc.unit.clone());
-    }
+        // 6. Install systemd user units.
 
-    // 7. Run post_install hooks: arbitrary `sh -c` on index-controlled
-    // strings, so this is gated behind --no-hooks and an interactive
-    // confirmation rather than running unconditionally.
-    if !pkg.post_install.is_empty() {
-        if no_hooks {
-            eprintln!(
-                "  {}",
-                ui::note(&format!(
-                    "skipped {} post_install hook(s) for {} (--no-hooks)",
+        for svc in &pkg.services {
+            install_service(svc, layout, pkg, no_hooks)?;
+        }
+
+        // 7. Run post_install hooks: arbitrary `sh -c` on index-controlled
+        // strings, so this is gated behind --no-hooks and an interactive
+        // confirmation rather than running unconditionally.
+        if !pkg.post_install.is_empty() {
+            if no_hooks {
+                eprintln!(
+                    "  {}",
+                    ui::note(&format!(
+                        "skipped {} post_install hook(s) for {} (--no-hooks)",
+                        pkg.post_install.len(),
+                        pkg.name
+                    ))
+                );
+            } else if confirm(
+                &format!(
+                    "  run {} post_install hook(s) for {}?",
                     pkg.post_install.len(),
                     pkg.name
-                ))
-            );
-        } else if confirm(
-            &format!(
-                "  run {} post_install hook(s) for {}?",
-                pkg.post_install.len(),
-                pkg.name
-            ),
-            assume_yes,
-        ) {
-            for cmd in &pkg.post_install {
-                run_hook(cmd, &pkg.name)?;
+                ),
+                assume_yes,
+            ) {
+                for cmd in &pkg.post_install {
+                    run_hook(cmd, &pkg.name)?;
+                }
+            } else {
+                eprintln!(
+                    "  {}",
+                    ui::note(&format!(
+                        "skipped post_install hooks for {} (declined)",
+                        pkg.name
+                    ))
+                );
             }
-        } else {
-            eprintln!(
-                "  {}",
-                ui::note(&format!(
-                    "skipped post_install hooks for {} (declined)",
-                    pkg.name
-                ))
-            );
         }
-    }
 
-    // 8. Record in state, under an exclusive lock so a concurrent `bakery`
-    // invocation can't clobber this install's record with its own.
-    State::with_lock(|state| {
-        state.record(InstalledPackage {
-            name: pkg.name.clone(),
-            version: pkg.version.clone(),
-            binaries: binary_names,
-            services: service_names,
-            installed_at: chrono::Utc::now().to_rfc3339(),
-            track,
-            previous_version: previous.map(|p| p.version.clone()),
-            binary_sha256,
-        });
         Ok(())
     })?;
-
     println!("  {}", ui::ok(&format!("{} installed", pkg.name)));
     warn_path_if_needed(&layout.bin_dir);
     Ok(())
-}
-
-/// Best-effort copy of the on-disk binary into `backup_dir` before it's
-/// overwritten by an update; feeds `bakery rollback`. `backup_dir` is
-/// deliberately a local path (ultimately under `~/.local/state/bakery/
-/// backups/<pkg>/<old-version>/`, see `state::backup_dir`) rather than
-/// `bakery rollback` re-fetching the old version from `dl.breadway.dev`:
-/// `index.json`'s minisign signature only covers the *current* published
-/// version's checksums, so verifying an old version pulled fresh from the
-/// server would only be checkable against its unsigned per-version
-/// `.sha256` sidecar: a materially weaker guarantee than bakery's normal
-/// trust model. A local pre-update snapshot sidesteps that gap entirely.
-fn backup_current_binary(backup_dir: &Path, binary_name: &str, current_path: &Path) {
-    if !current_path.exists() {
-        return;
-    }
-    if let Err(e) = std::fs::create_dir_all(backup_dir) {
-        eprintln!(
-            "  {}",
-            ui::warn(&format!(
-                "could not create backup dir {} ({e}), rollback won't be available for this update",
-                backup_dir.display()
-            ))
-        );
-        return;
-    }
-    if let Err(e) = std::fs::copy(current_path, backup_dir.join(binary_name)) {
-        eprintln!(
-            "  {}",
-            ui::warn(&format!(
-                "could not back up {binary_name} before update ({e}), rollback won't be available for this update"
-            ))
-        );
-    }
 }
 
 pub fn remove_package(
@@ -227,11 +186,7 @@ pub fn remove_package(
 ) -> Result<()> {
     // A dry run must not enter the write transaction: with_lock persists the
     // state even when its callback only reads it.
-    let installed = if dry_run {
-        State::load()?.packages.get(pkg_name).cloned()
-    } else {
-        State::with_lock(|state| Ok(state.remove(pkg_name)))?
-    };
+    let installed = State::load()?.packages.get(pkg_name).cloned();
     let installed = match installed {
         Some(p) => p,
         None => {
@@ -306,7 +261,7 @@ pub fn remove_package(
     let mut failures = Vec::new();
     for bin in &installed.binaries {
         let path = layout.bin_dir.join(bin);
-        if path.exists() {
+        if path.try_exists()? || path.is_symlink() {
             match prefix::remove_file(&path) {
                 Ok(()) => ui::step("removed", &path.display().to_string()),
                 Err(e) => failures.push(format!("{}: {e}", path.display())),
@@ -321,19 +276,19 @@ pub fn remove_package(
             let unit_path = service_dir.join(unit);
             if confirm_remove_unit(unit, assume_yes) {
                 if !no_hooks {
-                    let _ = Command::new("systemctl")
+                    let _ = crate::bounded("systemctl", 60)
                         .args(["--user", "disable", "--now", unit])
                         .status();
                 }
-                if unit_path.exists() {
-                    let _ = prefix::remove_file(&unit_path);
-                }
+                prefix::remove_file(&unit_path)?;
                 if !no_hooks {
-                    let _ = Command::new("systemctl")
+                    let _ = crate::bounded("systemctl", 60)
                         .args(["--user", "daemon-reload"])
                         .status();
                 }
                 ui::step("removed", &format!("unit {unit}"));
+            } else {
+                failures.push(format!("declined removal of {unit}"));
             }
         }
     }
@@ -380,8 +335,12 @@ pub fn remove_package(
         for f in &failures {
             eprintln!("    {f}");
         }
-        bail!("{pkg_name} removed from state, but some files could not be deleted");
+        bail!("{pkg_name} cleanup incomplete; retained installation record for retry");
     }
+    State::with_lock(|state| {
+        state.remove(pkg_name);
+        Ok(())
+    })?;
 
     println!("  {}", ui::ok(&format!("{pkg_name} removed")));
     Ok(())
@@ -400,13 +359,19 @@ fn remove_purged_path(
     assume_yes: bool,
     failures: &mut Vec<String>,
 ) {
-    if !path.exists() {
-        return;
+    match path.try_exists() {
+        Ok(false) if !path.is_symlink() => return,
+        Err(error) => {
+            failures.push(format!("{}: {error}", path.display()));
+            return;
+        }
+        _ => {}
     }
     if !confirm(
         &format!("  remove {label} at {}?", path.display()),
         assume_yes,
     ) {
+        failures.push(format!("declined removal of {}", path.display()));
         ui::step("preserved", &format!("{label}  {}", path.display()));
         return;
     }
@@ -430,35 +395,15 @@ fn scaffold_config(cfg: &crate::manifest::ConfigScaffold, pkg: &Package) -> Resu
         let dest = dir.join(example);
         if !dest.exists() {
             if let Some((primary, fallback)) = pkg.artifact_urls(example) {
-                match fetch_binary(&primary, &fallback) {
-                    Ok(bytes) => match &cfg.example_sha256 {
-                        Some(expected) => match verify_sha256(&bytes, expected) {
-                            Ok(()) => {
-                                std::fs::write(&dest, &bytes)
-                                    .with_context(|| format!("writing {}", dest.display()))?;
-                                ui::step("config", &dest.display().to_string());
-                            }
-                            Err(e) => {
-                                eprintln!(
-                                    "  {}",
-                                    ui::warn(&format!(
-                                        "checksum mismatch for example config {example}: {e}, not installed"
-                                    ))
-                                );
-                                ui::step("config", &dir.display().to_string());
-                            }
-                        },
-                        None => {
-                            eprintln!(
-                                "  {}",
-                                ui::warn(&format!(
-                                    "index.json has no sha256 for example config \
-                                     {example}, refusing to install an unverified download"
-                                ))
-                            );
-                            ui::step("config", &dir.display().to_string());
-                        }
-                    },
+                match fetch_binary(
+                    &primary,
+                    &fallback,
+                    cfg.example_sha256.as_deref().unwrap_or_default(),
+                ) {
+                    Ok(bytes) => {
+                        std::fs::write(&dest, &bytes)?;
+                        ui::step("config", &dest.display().to_string());
+                    }
                     Err(e) => {
                         eprintln!(
                             "  {}",
@@ -502,7 +447,7 @@ fn fetch_verify_write(
         );
         return Ok(());
     };
-    let bytes = match fetch_binary(&primary, &fallback) {
+    let bytes = match fetch_binary(&primary, &fallback, sha256.as_deref().unwrap_or_default()) {
         Ok(b) => b,
         Err(e) => {
             eprintln!(
@@ -512,25 +457,6 @@ fn fetch_verify_write(
             return Ok(());
         }
     };
-    let Some(expected) = sha256 else {
-        eprintln!(
-            "  {}",
-            ui::warn(&format!(
-                "index.json has no sha256 for {label} {filename}, \
-                 refusing to install an unverified download"
-            ))
-        );
-        return Ok(());
-    };
-    if let Err(e) = verify_sha256(&bytes, expected) {
-        eprintln!(
-            "  {}",
-            ui::warn(&format!(
-                "checksum mismatch for {label} {filename}: {e}, not installed"
-            ))
-        );
-        return Ok(());
-    }
     prefix::write_bytes(dest, &bytes, 0o644)
         .with_context(|| format!("writing {}", dest.display()))?;
     ui::step("installed", &format!("{label}  {}", dest.display()));
@@ -631,7 +557,8 @@ fn fetch_extract_archive(
 /// symlink or `../` entry walking the extraction outside `dest_dir`; this
 /// closes that gap before `tar` ever touches disk.
 fn verify_archive_paths(archive_path: &Path) -> Result<()> {
-    let output = Command::new("tar")
+    let output = crate::bounded("tar", 120)
+        .env("LC_ALL", "C")
         .arg("tvf")
         .arg(archive_path)
         .output()
@@ -665,6 +592,9 @@ fn verify_archive_paths(archive_path: &Path) -> Result<()> {
         if is_symlink {
             bail!("refusing to extract archive: entry '{path}' is a symlink");
         }
+        if !perms.starts_with(['-', 'd']) {
+            bail!("refusing to extract archive: unsupported entry type {perms}");
+        }
         if path.starts_with('/') || path.split('/').any(|c| c == "..") {
             bail!("refusing to extract archive: entry '{path}' has an unsafe path");
         }
@@ -677,12 +607,10 @@ fn fetch_and_verify_unit(pkg: &Package, svc: &Service) -> Result<Vec<u8>> {
     let (primary, fallback) = pkg
         .artifact_urls(&svc.unit)
         .ok_or_else(|| anyhow::anyhow!("no artifact URL to download {}", svc.unit))?;
-    let bytes = fetch_binary(&primary, &fallback)?;
-    verify_sha256(&bytes, &svc.sha256)?;
-    Ok(bytes)
+    fetch_binary(&primary, &fallback, &svc.sha256)
 }
 
-fn install_service(svc: &Service, layout: &Layout, pkg: &Package) -> Result<()> {
+fn install_service(svc: &Service, layout: &Layout, pkg: &Package, no_hooks: bool) -> Result<()> {
     ensure_safe_component(&svc.unit, "service unit")?;
 
     let service_dir = &layout.systemd_user_dir;
@@ -702,7 +630,7 @@ fn install_service(svc: &Service, layout: &Layout, pkg: &Package) -> Result<()> 
     match fetch_and_verify_unit(pkg, svc) {
         Ok(bytes) => {
             let text = String::from_utf8_lossy(&bytes);
-            let patched = patch_exec_start_text(&text, &layout.bin_dir);
+            let patched = patch_exec_start_text(&text, &layout.bin_dir, pkg);
             prefix::write_bytes(&unit_path, patched.as_bytes(), 0o644)
                 .with_context(|| format!("writing {}", unit_path.display()))?;
             ui::step("unit", &unit_path.display().to_string());
@@ -716,7 +644,7 @@ fn install_service(svc: &Service, layout: &Layout, pkg: &Package) -> Result<()> 
                         svc.unit
                     ))
                 );
-                patch_exec_start(&unit_path, &layout.bin_dir)?;
+                patch_exec_start(&unit_path, &layout.bin_dir, pkg)?;
             } else {
                 eprintln!(
                     "  {}",
@@ -730,7 +658,10 @@ fn install_service(svc: &Service, layout: &Layout, pkg: &Package) -> Result<()> 
         }
     }
 
-    if !Command::new("systemctl")
+    if no_hooks {
+        return Ok(());
+    }
+    if !crate::bounded("systemctl", 60)
         .args(["--user", "daemon-reload"])
         .status()
         .map(|s| s.success())
@@ -740,14 +671,14 @@ fn install_service(svc: &Service, layout: &Layout, pkg: &Package) -> Result<()> 
     }
 
     if svc.enable {
-        let already_active = Command::new("systemctl")
+        let already_active = crate::bounded("systemctl", 60)
             .args(["--user", "is-active", "--quiet", &svc.unit])
             .status()
             .map(|s| s.success())
             .unwrap_or(false);
 
         if already_active {
-            if Command::new("systemctl")
+            if crate::bounded("systemctl", 60)
                 .args(["--user", "restart", &svc.unit])
                 .status()
                 .map(|s| s.success())
@@ -757,7 +688,7 @@ fn install_service(svc: &Service, layout: &Layout, pkg: &Package) -> Result<()> 
             } else {
                 eprintln!("  {}", ui::warn(&format!("failed to restart {}", svc.unit)));
             }
-        } else if Command::new("systemctl")
+        } else if crate::bounded("systemctl", 60)
             .args(["--user", "enable", "--now", &svc.unit])
             .status()
             .map(|s| s.success())
@@ -772,33 +703,55 @@ fn install_service(svc: &Service, layout: &Layout, pkg: &Package) -> Result<()> 
     Ok(())
 }
 
-fn patch_exec_start(unit_path: &Path, bin_dir: &Path) -> Result<()> {
+fn patch_exec_start(unit_path: &Path, bin_dir: &Path, pkg: &Package) -> Result<()> {
     let text = std::fs::read_to_string(unit_path)?;
-    let output = patch_exec_start_text(&text, bin_dir);
+    let output = patch_exec_start_text(&text, bin_dir, pkg);
     prefix::write_bytes(unit_path, output.as_bytes(), 0o644)?;
     Ok(())
 }
 
-fn patch_exec_start_text(text: &str, bin_dir: &Path) -> String {
+fn patch_exec_start_text(text: &str, bin_dir: &Path, pkg: &Package) -> String {
     let patched: String = text
         .lines()
         .map(|line| {
-            if line.trim_start().starts_with("ExecStart=") {
-                let rest = line.split_once('=').map(|(_, v)| v).unwrap_or("");
-                let argv: Vec<&str> = rest.split_whitespace().collect();
-                if let Some(bin_name) = argv.first().and_then(|p| Path::new(p).file_name()) {
-                    let new_path = bin_dir.join(bin_name);
-                    let args: Vec<&str> = argv.iter().skip(1).copied().collect();
-                    if args.is_empty() {
-                        format!("ExecStart={}", new_path.display())
-                    } else {
-                        format!("ExecStart={} {}", new_path.display(), args.join(" "))
-                    }
-                } else {
-                    line.to_string()
-                }
+            let Some((key, command)) = line.split_once('=') else {
+                return line.to_owned();
+            };
+            if !matches!(key.trim(), "ExecStart" | "ExecStartPre" | "ExecStartPost") {
+                return line.to_owned();
+            }
+            let cmd = command
+                .trim_start()
+                .trim_start_matches(['-', '@', '+', '!', ':']);
+            let end = cmd.find(char::is_whitespace).unwrap_or(cmd.len());
+            let (executable, args) = cmd.split_at(end);
+            // Preserve modifiers and the original argument string verbatim.
+            if !(executable.starts_with('/') || executable.starts_with("%h/"))
+                || executable.contains(['\\', '"', '\'', '$'])
+            {
+                return line.to_owned();
+            }
+            let Some(bin) = Path::new(executable).file_name() else {
+                return line.to_owned();
+            };
+            if !pkg
+                .binaries
+                .iter()
+                .any(|b| bin == strip_arch_suffix(&b.name))
+            {
+                return line.to_owned();
+            }
+            let path = bin_dir.join(bin);
+            let path = path
+                .to_string_lossy()
+                .replace('%', "%%")
+                .replace('\\', "\\\\")
+                .replace('"', "\\\"");
+            let prefix = &command[..command.len() - cmd.len()];
+            if path.contains(char::is_whitespace) {
+                format!("{key}={prefix}\"{path}\"{args}")
             } else {
-                line.to_string()
+                format!("{key}={prefix}{path}{args}")
             }
         })
         .collect::<Vec<_>>()
@@ -812,7 +765,7 @@ fn patch_exec_start_text(text: &str, bin_dir: &Path) -> String {
 
 fn run_hook(cmd: &str, pkg_name: &str) -> Result<()> {
     ui::step("hook", cmd);
-    let status = Command::new("sh")
+    let status = crate::bounded("sh", 300)
         .args(["-c", cmd])
         .status()
         .with_context(|| format!("running post_install hook for {pkg_name}"))?;
@@ -935,6 +888,25 @@ mod tests {
             data_archive: None,
             data_archive_sha256: None,
         }
+    }
+
+    #[test]
+    fn bad_second_download_leaves_first_untouched() {
+        let dir = tempdir().unwrap();
+        let layout = Layout::from_prefix(dir.path(), None);
+        fs::create_dir_all(&layout.bin_dir).unwrap();
+        let first = layout.bin_dir.join("breadhelp");
+        fs::write(&first, "old").unwrap();
+        let mut pkg = test_package(&serve_once(b"new"));
+        pkg.binaries[0].sha256 = hex::encode(sha2::Sha256::digest(b"new"));
+        let mut other = test_package(&serve_once(b"wrong")).binaries.remove(0);
+        other.name = "other".into();
+        other.sha256 = "0".repeat(64);
+        pkg.binaries.push(other);
+        let error = install_package(&pkg, &layout, Track::Stable, None, true, true).unwrap_err();
+        assert!(format!("{error:#}").contains("other"));
+        assert_eq!(fs::read(first).unwrap(), b"old");
+        assert!(!layout.bin_dir.join("other").exists());
     }
 
     #[test]
@@ -1198,7 +1170,9 @@ mod tests {
         let dir = tempdir().unwrap();
         let path = dir.path().join("test.service");
         fs::write(&path, "[Service]\nExecStart=/old/path/bin arg1 arg2\n").unwrap();
-        patch_exec_start(&path, Path::new("/new/bin")).unwrap();
+        let mut pkg = test_package("");
+        pkg.binaries[0].name = "bin".into();
+        patch_exec_start(&path, Path::new("/new/bin"), &pkg).unwrap();
         let out = fs::read_to_string(&path).unwrap();
         assert!(out.contains("ExecStart=/new/bin/bin arg1 arg2"));
         assert!(out.ends_with('\n'));
@@ -1209,7 +1183,9 @@ mod tests {
         let dir = tempdir().unwrap();
         let path = dir.path().join("test.service");
         fs::write(&path, "[Service]\nExecStart=/old/path/daemon\n").unwrap();
-        patch_exec_start(&path, Path::new("/usr/local/bin")).unwrap();
+        let mut pkg = test_package("");
+        pkg.binaries[0].name = "daemon".into();
+        patch_exec_start(&path, Path::new("/usr/local/bin"), &pkg).unwrap();
         let out = fs::read_to_string(&path).unwrap();
         assert!(out.contains("ExecStart=/usr/local/bin/daemon"));
         assert!(!out.contains("daemon "));
@@ -1220,38 +1196,86 @@ mod tests {
         let dir = tempdir().unwrap();
         let path = dir.path().join("test.service");
         fs::write(&path, "[Unit]\nDescription=foo\nExecStart=/bin/foo\n").unwrap();
-        patch_exec_start(&path, Path::new("/usr/bin")).unwrap();
+        let mut pkg = test_package("");
+        pkg.binaries[0].name = "foo".into();
+        patch_exec_start(&path, Path::new("/usr/bin"), &pkg).unwrap();
         let out = fs::read_to_string(&path).unwrap();
         assert!(out.contains("Description=foo"));
         assert!(out.contains("ExecStart=/usr/bin/foo"));
     }
 
     #[test]
-    fn backup_current_binary_copies_existing_file() {
-        let dir = tempdir().unwrap();
-        let current = dir.path().join("mypkg");
-        fs::write(&current, b"old version bytes").unwrap();
-        let backup_dir = dir.path().join("backups/mypkg/1.0.0");
-
-        backup_current_binary(&backup_dir, "mypkg", &current);
-
+    fn keep_wrapper_and_argument_quoting() {
+        for key in ["ExecStart", "ExecStartPre", "ExecStartPost"] {
+            let unit = format!("{key}=-@%h/.local/bin/breadhelp arg0  --flag");
+            assert_eq!(
+                patch_exec_start_text(&unit, Path::new("/new"), &test_package("")),
+                format!("{key}=-@/new/breadhelp arg0  --flag")
+            );
+        }
+        let input = "ExecStart=/usr/bin/env breadhelp\nExecStart=/old/breadhelp   'a  b'\n";
         assert_eq!(
-            fs::read(backup_dir.join("mypkg")).unwrap(),
-            b"old version bytes"
+            patch_exec_start_text(input, Path::new("/new"), &test_package("")),
+            "ExecStart=/usr/bin/env breadhelp\nExecStart=/new/breadhelp   'a  b'\n"
         );
     }
 
     #[test]
-    fn backup_current_binary_skips_missing_source_without_erroring() {
-        // The "fresh install, nothing to back up yet" case: must not create
-        // an empty backup dir or panic.
-        let dir = tempdir().unwrap();
-        let current = dir.path().join("does-not-exist");
-        let backup_dir = dir.path().join("backups/mypkg/1.0.0");
+    fn verified_fallback_on_corrupt_primary() {
+        let digest = hex::encode(sha2::Sha256::digest(b"good"));
+        assert_eq!(
+            fetch_binary(&serve_once(b"bad"), &serve_once(b"good"), &digest).unwrap(),
+            b"good"
+        );
+        assert!(fetch_binary(&serve_once(b"bad"), &serve_once(b"also bad"), &digest).is_err());
+    }
 
-        backup_current_binary(&backup_dir, "mypkg", &current);
+    #[test]
+    fn reject_special_archive_entries() {
+        let tmp = tempdir().unwrap();
+        let path = tmp.path().join("fixture.tar");
+        for kind in ["CHRTYPE", "FIFOTYPE", "LNKTYPE"] {
+            assert!(Command::new("python3").arg("-c").arg("import sys,tarfile\nwith tarfile.open(sys.argv[1],'w') as t:\n i=tarfile.TarInfo('member'); i.type=getattr(tarfile,sys.argv[2]); i.linkname='target'; t.addfile(i)").arg(&path).arg(kind).status().unwrap().success());
+            assert!(verify_archive_paths(&path)
+                .unwrap_err()
+                .to_string()
+                .contains("unsupported entry"));
+        }
+    }
 
-        assert!(!backup_dir.exists());
+    #[test]
+    fn service_hooks_obey_flag() {
+        // Isolate PATH and XDG changes from other tests in the same process.
+        if std::env::var_os("BAKERY_TEST_CHILD").is_none() {
+            let dir = tempdir().unwrap();
+            let stub = dir.path().join("systemctl");
+            fs::write(&stub, "#!/bin/sh\necho \"$*\" >> \"$HOME/log\"\n").unwrap();
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&stub, fs::Permissions::from_mode(0o755)).unwrap();
+            assert!(Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", "install::tests::service_hooks_obey_flag"])
+                .env("BAKERY_TEST_CHILD", "1")
+                .env("HOME", dir.path())
+                .env("PATH", dir.path())
+                .env("XDG_CONFIG_HOME", dir.path())
+                .status()
+                .unwrap()
+                .success());
+            return;
+        }
+        let home = dirs::home_dir().unwrap();
+        let layout = Layout::user_default(None);
+        let bytes = b"[Service]\nExecStart=/old/breadhelp\n";
+        let svc = Service {
+            unit: "example.service".into(),
+            enable: true,
+            sha256: hex::encode(sha2::Sha256::digest(bytes)),
+        };
+        for skip in [true, false] {
+            install_service(&svc, &layout, &test_package(&serve_once(bytes)), skip).unwrap();
+            assert!(layout.systemd_user_dir.join(&svc.unit).exists());
+            assert_eq!(home.join("log").exists(), !skip);
+        }
     }
 
     #[test]
@@ -1281,7 +1305,7 @@ mod tests {
         remove_purged_path(&target, "desktop entry", false, false, &mut failures);
 
         assert!(target.exists());
-        assert!(failures.is_empty());
+        assert_eq!(failures.len(), 1);
     }
 
     #[test]

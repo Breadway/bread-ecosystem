@@ -164,16 +164,17 @@ impl Index {
     }
 }
 
-/// Load the manifest for `track`, using the on-disk cache when it is fresh
-/// enough. Always fetches if `force_refresh` is true.
-///
-/// Every path, fresh fetch or cached read, verifies the minisign
-/// signature over the raw `index.json` bytes before the JSON is parsed or
-/// trusted. A signature failure on a freshly fetched index is always a hard
-/// error. A signature failure on the *cached* copy is treated as a
-/// (possibly tampered, possibly just stale-format) cache and triggers one
-/// re-fetch from the network rather than bricking the CLI outright; if the
-/// freshly fetched copy also fails to verify, that's a hard error.
+/// Dry runs use only the signed cache and never refresh it.
+pub fn plan_index(track: Track, dry_run: bool) -> Result<Index> {
+    if !dry_run {
+        return load(true, track);
+    }
+    let cache = cache_path(track);
+    read_and_verify_cache(&cache, &sig_cache_path(&cache), track)
+        .context("dry-run requires a signed cached index; run bakery list to refresh it")
+}
+
+/// If refresh fails, only an independently verified cache is usable.
 pub fn load(force_refresh: bool, track: Track) -> Result<Index> {
     let cache_path = cache_path(track);
     let sig_cache_path = sig_cache_path(&cache_path);
@@ -272,11 +273,17 @@ pub fn cache_path(track: Track) -> PathBuf {
         .join(file_name)
 }
 
-/// Download a binary blob from `primary_url`, falling back to `fallback_url`
-/// on any network error. Returns the raw bytes.
-pub fn fetch_binary(primary_url: &str, fallback_url: &str) -> Result<Vec<u8>> {
-    match fetch_bytes(primary_url) {
+/// Both sources must match the same signed manifest digest.
+pub fn fetch_binary(primary_url: &str, fallback_url: &str, expected: &str) -> Result<Vec<u8>> {
+    anyhow::ensure!(!expected.is_empty(), "missing sha256 for artifact");
+    let verified = |url: &str| -> Result<Vec<u8>> {
+        let bytes = fetch_bytes(url)?;
+        crate::download::verify_sha256(&bytes, expected)?;
+        Ok(bytes)
+    };
+    match verified(primary_url) {
         Ok(bytes) => Ok(bytes),
+        Err(e) if primary_url == fallback_url || fallback_url.is_empty() => Err(e),
         Err(primary_err) => {
             eprintln!(
                 "  {}",
@@ -284,7 +291,7 @@ pub fn fetch_binary(primary_url: &str, fallback_url: &str) -> Result<Vec<u8>> {
                     "primary URL failed ({primary_err:#}), trying GitHub fallback…"
                 ))
             );
-            fetch_bytes(fallback_url).with_context(|| {
+            verified(fallback_url).with_context(|| {
                 format!(
                     "primary source failed ({primary_err:#}), and the GitHub fallback also failed"
                 )
@@ -363,10 +370,30 @@ fn http_agent() -> ureq::Agent {
             .with_root_certificates(combined_root_store(native_certs))
             .with_no_client_auth();
             ureq::builder()
+                .timeout_connect(std::time::Duration::from_secs(10))
+                .timeout_read(if cfg!(test) {
+                    std::time::Duration::from_millis(500)
+                } else {
+                    std::time::Duration::from_secs(30)
+                })
+                .timeout_write(std::time::Duration::from_secs(30))
                 .tls_config(std::sync::Arc::new(tls_config))
                 .build()
         })
         .clone()
+}
+
+#[test]
+fn silent_server_times_out() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    std::thread::spawn(move || {
+        let _connection = listener.accept().unwrap();
+        std::thread::sleep(std::time::Duration::from_secs(5));
+    });
+    let start = std::time::Instant::now();
+    let error = fetch_bytes(&format!("http://{addr}/")).unwrap_err();
+    assert!(start.elapsed().as_secs() < 4, "{error:#}");
 }
 
 fn fetch_bytes(url: &str) -> Result<Vec<u8>> {

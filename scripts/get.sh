@@ -47,15 +47,15 @@ fi
 
 # Pick a download tool.
 if command -v curl >/dev/null 2>&1; then
-    fetch() { curl -fsSL "$1" -o "$2"; }
+    fetch() { curl --connect-timeout 10 --max-time 300 -fsSL "$1" -o "$2"; }
 elif command -v wget >/dev/null 2>&1; then
-    fetch() { wget -q "$1" -O "$2"; }
+    fetch() { wget --timeout=30 --tries=2 -q "$1" -O "$2"; }
 else
     die "curl or wget required"
 fi
 
 mkdir -p "${BIN_DIR}"
-TMP="$(mktemp)"
+TMP="$(mktemp "${BIN_DIR}/.bakery.XXXXXXXX")"
 trap 'rm -f "${TMP}" "${TMP}.sha256" "${TMP}.minisig"' EXIT
 
 echo "downloading bakery…"
@@ -98,8 +98,8 @@ if fetch "${SHA256_URL}" "${TMP}.sha256" 2>/dev/null; then
     echo "  checksum verified"
 fi
 
-chmod +x "${TMP}"
-cp "${TMP}" "${BIN_DIR}/bakery"
+chmod 755 "${TMP}"
+mv -fT "${TMP}" "${BIN_DIR}/bakery"
 echo "installed bakery to ${BIN_DIR}/bakery"
 
 # Warn if bin dir is not on PATH.

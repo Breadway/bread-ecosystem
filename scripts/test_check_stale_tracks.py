@@ -23,6 +23,7 @@ class StaleTrackTests(unittest.TestCase):
         workflows = self.repo / ".forgejo" / "workflows"
         workflows.mkdir(parents=True)
         (workflows / "dev-release.yml").write_text("name: dev\n")
+        self.run_git("add", ".forgejo")
         self.commit("promotion", 1_800_000_000)
         self.run_git("tag", "v1.0.0")
         self.run_git("branch", "-M", "main")
@@ -45,14 +46,19 @@ class StaleTrackTests(unittest.TestCase):
 
     def commit(self, message, epoch):
         path = self.repo / "work.txt"
-        path.write_text(path.read_text() + message + "\n" if path.exists() else message + "\n")
+        path.write_text(
+            path.read_text() + message + "\n" if path.exists() else message + "\n"
+        )
         self.run_git("add", "work.txt")
         date = str(epoch)
         self.run_git(
             "commit",
             "-qm",
             message,
-            env={"GIT_AUTHOR_DATE": f"@{date} +0000", "GIT_COMMITTER_DATE": f"@{date} +0000"},
+            env={
+                "GIT_AUTHOR_DATE": f"@{date} +0000",
+                "GIT_COMMITTER_DATE": f"@{date} +0000",
+            },
         )
         self.run_git("update-ref", "refs/remotes/origin/main", "HEAD")
 
@@ -78,7 +84,15 @@ class StaleTrackTests(unittest.TestCase):
 
     def test_no_dev_workflow_is_ignored(self):
         (self.repo / ".forgejo" / "workflows" / "dev-release.yml").unlink()
+        self.run_git("add", "-u")
+        self.commit("removed workflow", 1_800_000_010)
         self.assertIsNone(CHECKER.inspect_repo(self.repo, 1_900_000_000))
+
+    def test_github_only_workflow_uses_remote_tree(self):
+        self.run_git("mv", ".forgejo", ".github")
+        self.commit("move workflow", 1_800_000_010)
+        (self.repo / ".github/workflows/dev-release.yml").unlink()
+        self.assertTrue(CHECKER.inspect_repo(self.repo, 1_900_000_000)["age_triggered"])
 
     def test_release_docs_wire_checker_into_report_only_sweep(self):
         docs = SCRIPT.parent.parent / "docs" / "release-channels.md"

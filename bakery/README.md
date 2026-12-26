@@ -29,6 +29,27 @@ Per-user state (`installed.json` and pre-update backups) stays in
 `~/.local/state/bakery`. Writes that need root use `sudo -n`, then
 `pkexec`. `bakery doctor` prints the active prefix.
 
+### Checking and recovering an installation
+
+`bakery doctor` warns if PATH or an active user service selects a different
+executable. Missing dependencies or binaries fail the check. `bakery verify`
+returns nonzero for missing, changed or unverifiable binaries.
+
+Bakery stages all package binaries before replacing any. A reported placement,
+setup or state-save failure triggers restoration of the prior binaries. This
+is per package and does not cover abrupt termination or external hook effects.
+`bakery rollback NAME` exchanges the current and previous binary generations,
+including their file lists and track. Units, config and application data are
+not rolled back. Legacy backups require the same binary names. Preview with
+`bakery --dry-run rollback NAME`.
+Install and update previews read the signed cached index. Run `bakery list`
+first if the selected track has no cached index.
+
+`bakery clean` reports historical and removed-package backups in bytes.
+`bakery clean --prune` deletes those candidates, preserving the rollback
+target for each installed package. Mutations share a per-user operation lock.
+GNU coreutils `timeout` bounds external service, archive and hook commands.
+
 ## Snapper package transactions
 
 System-prefix installs can opt into a numbered pre/post pair around each

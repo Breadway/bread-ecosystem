@@ -1,5 +1,15 @@
+// GNU timeout supervises the entire process group, including hook children.
+fn bounded(program: &str, seconds: u32) -> std::process::Command {
+    let mut cmd = std::process::Command::new("/usr/bin/timeout");
+    cmd.arg("--kill-after=5s")
+        .arg(format!("{seconds}s"))
+        .arg(program);
+    cmd
+}
+
 mod doctor;
 mod download;
+mod generation;
 mod install;
 mod manifest;
 mod prefix;
@@ -11,7 +21,7 @@ mod ui;
 use anyhow::{bail, Context, Result};
 use clap::{CommandFactory, Parser, Subcommand};
 use sha2::{Digest, Sha256};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use track::Track;
 
@@ -41,6 +51,11 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Cmd {
+    /// Report historical backups. Delete candidates only with --prune.
+    Clean {
+        #[arg(long)]
+        prune: bool,
+    },
     /// Install one or more packages
     Install {
         #[arg(required = true, num_args = 1..)]
@@ -121,6 +136,23 @@ fn main() -> Result<()> {
     let no_hooks = cli.no_hooks;
     let assume_yes = cli.yes;
     let dry_run = cli.dry_run;
+    let _guard = if !dry_run
+        && matches!(
+            cli.command,
+            Cmd::Install { .. }
+                | Cmd::Remove { .. }
+                | Cmd::Rollback { .. }
+                | Cmd::SelfUpdate
+                | Cmd::Update { .. }
+                | Cmd::Track {
+                    action: TrackCmd::Set { .. }
+                }
+                | Cmd::Clean { prune: true }
+        ) {
+        Some(state::mutation_lock()?)
+    } else {
+        None
+    };
     let track = state::State::load()?.track;
 
     let operation = match &cli.command {
@@ -133,7 +165,7 @@ fn main() -> Result<()> {
     let mut transaction = snapshots::Transaction::begin(&layout, operation, dry_run);
     let result = (|| match cli.command {
         Cmd::Install { packages } => {
-            let index = manifest::load(true, track)?;
+            let index = manifest::plan_index(track, dry_run)?;
             for pkg in &packages {
                 cmd_install(&index, pkg, &layout, track, no_hooks, assume_yes, dry_run)?;
             }
@@ -156,7 +188,8 @@ fn main() -> Result<()> {
         Cmd::Search { query } => cmd_search(&query, track),
         Cmd::Doctor { package } => cmd_doctor(package.as_deref(), track, &layout),
         Cmd::Verify { package } => cmd_verify(package.as_deref(), &layout.bin_dir),
-        Cmd::Rollback { package } => cmd_rollback(&package, &layout.bin_dir),
+        Cmd::Rollback { package } => generation::rollback(&package, &layout.bin_dir, dry_run),
+        Cmd::Clean { prune } => generation::clean(prune && !dry_run),
         // Same update logic as `bakery update bakery`; this is just a
         // documented, discoverable entry point for it, since overwriting
         // bakery's own running binary via a normal update already works
@@ -173,7 +206,7 @@ fn main() -> Result<()> {
         ),
         Cmd::Capabilities => unreachable!("handled before loading state"),
         Cmd::Completions { shell } => cmd_completions(shell),
-        Cmd::Track { action } => cmd_track(action),
+        Cmd::Track { action } => cmd_track(action, dry_run),
     })();
     transaction.finish(result.is_ok());
     result
@@ -184,13 +217,17 @@ fn cmd_completions(shell: clap_complete::Shell) -> Result<()> {
     Ok(())
 }
 
-fn cmd_track(action: TrackCmd) -> Result<()> {
+fn cmd_track(action: TrackCmd, dry_run: bool) -> Result<()> {
     let state = state::State::load()?;
     match action {
         TrackCmd::Show => {
             ui::heading("Track", &[&ui::style(state.track.as_str(), ui::CYAN)]);
         }
         TrackCmd::Set { track } => {
+            if dry_run {
+                ui::action("Would select", track.as_str(), None);
+                return Ok(());
+            }
             if state.track == track {
                 println!("{}", ui::unchanged(&format!("already on track {track}")));
                 return Ok(());
@@ -236,8 +273,8 @@ fn cmd_install(
     )
 }
 
-/// Recursively installs `name` and any bread_deps, skipping already-installed
-/// packages. The `visited` set prevents cycles.
+/// Walk the entire dependency graph, including already-installed packages.
+/// The visited set prevents cycles and repeated work for shared dependencies.
 #[allow(clippy::too_many_arguments)]
 fn install_with_deps(
     index: &manifest::Index,
@@ -257,10 +294,10 @@ fn install_with_deps(
         .get(name)
         .ok_or_else(|| anyhow::anyhow!("unknown package: {name}"))?;
 
-    // Install bread_deps first (skip those already recorded in state).
+    // A current dependency may itself require an updated dependency.
     let state = state::State::load()?;
     for dep in pkg.bread_deps.clone() {
-        if !state.is_installed(&dep) {
+        if !visited.contains(&dep) {
             ui::step(if dry_run { "would need" } else { "dependency" }, &dep);
             install_with_deps(
                 index, &dep, layout, track, no_hooks, assume_yes, dry_run, visited,
@@ -275,7 +312,7 @@ fn install_with_deps(
     // newer, so `bakery install <pkg>` is safe to run repeatedly instead of
     // silently reinstalling (and potentially downgrading) every time.
     if let Some(installed) = previous {
-        if !is_newer(&installed.version, &pkg.version) {
+        if !should_update(&installed.version, installed.track, track, &pkg.version) {
             println!(
                 "  {}",
                 ui::unchanged(&format!(
@@ -302,6 +339,12 @@ fn install_with_deps(
         name,
         Some(&pkg.version),
     );
+    if let Some(old) = previous {
+        ui::step(
+            "version",
+            &format!("{} -> {}", old.version, ui::bold(&pkg.version)),
+        );
+    }
     ui::step("checking", "system dependencies");
     let rep = doctor::check_deps(&pkg.system_deps, &pkg.optional_system_deps)?;
     for warn in &rep.warnings {
@@ -383,7 +426,7 @@ fn cmd_update(
     assume_yes: bool,
     dry_run: bool,
 ) -> Result<()> {
-    let index = manifest::load(true, track)?;
+    let index = manifest::plan_index(track, dry_run)?;
     let state = state::State::load()?;
     let bulk_update = all || name.is_none();
 
@@ -444,98 +487,18 @@ fn cmd_update(
         // new track's current build happens to be same-or-lower by strict
         // semver than what's installed (e.g. switching stable -> dev, or a
         // beta RC that shares a base version with the installed stable).
-        let track_switch = installed.track != track;
-        if !should_update(&installed.version, installed.track, track, &latest.version) {
-            // DIM, not GREEN: this is the steady-state common case (most
-            // packages, most runs), and reusing GREEN here drowns out the
-            // packages that actually changed below. The glyph itself
-            // (rather than just color) keeps that distinction legible even
-            // under a terminal palette that maps ANSI colors unusually.
-            println!(
-                "  {}",
-                ui::unchanged(&format!("{pkg_name} already at {}", installed.version))
-            );
-            unchanged += 1;
-            continue;
-        }
-
-        ui::action(
-            if dry_run { "Would update" } else { "Updating" },
-            pkg_name,
-            Some(&latest.version),
-        );
-        if track_switch {
-            ui::step(
-                "track",
-                &format!(
-                    "{}  {}  {}",
-                    ui::dim(installed.track.as_str()),
-                    ui::style("→", ui::CYAN),
-                    ui::bold(track.as_str()),
-                ),
-            );
-        } else {
-            ui::step(
-                "version",
-                &format!(
-                    "{}  {}  {}",
-                    ui::dim(&installed.version),
-                    ui::style("→", ui::CYAN),
-                    ui::bold(&latest.version)
-                ),
-            );
-        }
-
-        let rep = match doctor::check_deps(&latest.system_deps, &latest.optional_system_deps) {
-            Ok(r) => r,
+        let changed = should_update(&installed.version, installed.track, track, &latest.version);
+        match cmd_install(
+            &index, pkg_name, layout, track, no_hooks, assume_yes, dry_run,
+        ) {
             Err(e) => {
-                eprintln!(
-                    "  {}",
-                    ui::fail(&format!("doctor check failed for {pkg_name}: {e}"))
-                );
+                eprintln!("failed to update {pkg_name}: {e:#}");
                 any_failed = true;
-                continue;
             }
-        };
-        for warn in &rep.warnings {
-            eprintln!(
-                "  {}",
-                ui::note(&format!("optional dep not installed: {warn}"))
-            );
-        }
-        if !rep.missing.is_empty() {
-            eprintln!(
-                "  {}",
-                ui::fail(&format!(
-                    "missing deps for {pkg_name}: {}, skipping update",
-                    rep.missing.join(", ")
-                ))
-            );
-            any_failed = true;
-            continue;
-        }
-
-        if dry_run {
-            print_dry_run_plan(latest);
-            updated += 1;
-            continue;
-        }
-
-        if let Err(e) =
-            install::install_package(latest, layout, track, Some(installed), no_hooks, assume_yes)
-        {
-            eprintln!(
-                "  {}",
-                ui::fail(&format!("failed to update {pkg_name}: {e}"))
-            );
-            any_failed = true;
-        } else {
-            updated += 1;
+            Ok(()) if changed => updated += 1,
+            Ok(()) => unchanged += 1,
         }
     }
-
-    // Only for --all: a single named update already makes its own outcome
-    // obvious, and "1 updated, 0 already up to date" isn't a useful takeaway.
     if all {
         let updated_s = format!("{updated} updated");
         let unchanged_s = format!("{unchanged} already current");
@@ -753,7 +716,15 @@ fn report_layout(layout: &prefix::Layout) {
 fn cmd_doctor(name: Option<&str>, track: Track, layout: &prefix::Layout) -> Result<()> {
     let index = manifest::load(false, track)?;
     let state = state::State::load()?;
+    diagnose(name, layout, &index, &state)
+}
 
+fn diagnose(
+    name: Option<&str>,
+    layout: &prefix::Layout,
+    index: &manifest::Index,
+    state: &state::State,
+) -> Result<()> {
     let targets: Vec<String> = match name {
         Some(n) => {
             if index.get(n).is_none() {
@@ -805,6 +776,7 @@ fn cmd_doctor(name: Option<&str>, track: Track, layout: &prefix::Layout) -> Resu
         // every binary this package recorded is still on disk. Existence
         // only, not a checksum re-verification: see `bakery verify` for that.
         if let Some(installed) = state.packages.get(pkg_name) {
+            doctor::check_selection(installed, &layout.bin_dir);
             for bin in &installed.binaries {
                 let path = layout.bin_dir.join(bin);
                 if !path.exists() {
@@ -823,6 +795,8 @@ fn cmd_doctor(name: Option<&str>, track: Track, layout: &prefix::Layout) -> Resu
 
     if all_ok {
         ui::summary(&[&ui::ok("all checks passed")]);
+    } else {
+        bail!("one or more doctor checks failed");
     }
     Ok(())
 }
@@ -887,7 +861,8 @@ fn cmd_verify(name: Option<&str>, bin_dir: &std::path::Path) -> Result<()> {
     let mut any_bad = false;
     for pkg_name in &targets {
         let installed = &state.packages[pkg_name];
-        if installed.binary_sha256.is_empty() {
+        if installed.binary_sha256.is_empty() && !installed.binaries.is_empty() {
+            any_bad = true;
             ui::unknown_row(
                 pkg_name,
                 name_w,
@@ -912,6 +887,7 @@ fn cmd_verify(name: Option<&str>, bin_dir: &std::path::Path) -> Result<()> {
                     any_bad = true;
                 }
                 VerifyStatus::Unknown => {
+                    any_bad = true;
                     ui::unknown_row(
                         pkg_name,
                         name_w,
@@ -926,98 +902,6 @@ fn cmd_verify(name: Option<&str>, bin_dir: &std::path::Path) -> Result<()> {
         bail!("verification failed for one or more binaries");
     }
     ui::summary(&[&ui::ok("all recorded checksums match")]);
-    Ok(())
-}
-
-/// Copies each of `binaries` from `backup_dir` into `bin_dir` (atomic,
-/// executable, same as a normal install), returning the sha256 of each
-/// restored binary so the caller can update `InstalledPackage::
-/// binary_sha256` to match what's now actually on disk. The hash is
-/// computed from the trusted local backup bytes directly, not re-verified
-/// against any network source; see `install::backup_current_binary` for
-/// why rollback is backup-based rather than a network re-pin in the first
-/// place. Pure with respect to global state (caller supplies both dirs), so
-/// this is the piece of `bakery rollback` that's directly unit-testable.
-fn restore_binaries(
-    backup_dir: &Path,
-    binaries: &[String],
-    bin_dir: &Path,
-) -> Result<HashMap<String, String>> {
-    let mut sha256 = HashMap::new();
-    for bin in binaries {
-        let backup_path = backup_dir.join(bin);
-        if !backup_path.exists() {
-            bail!(
-                "backup for binary '{bin}' is missing at {}",
-                backup_path.display()
-            );
-        }
-        let bytes = std::fs::read(&backup_path)
-            .with_context(|| format!("reading backup {}", backup_path.display()))?;
-        let hash = hex::encode(Sha256::digest(&bytes));
-        let dest = bin_dir.join(bin);
-        prefix::write_bytes(&dest, &bytes, 0o755)
-            .with_context(|| format!("restoring {}", dest.display()))?;
-        sha256.insert(bin.clone(), hash);
-    }
-    Ok(sha256)
-}
-
-/// Rolls `pkg_name` back to its previously installed version, restoring
-/// binaries from the local pre-update backup `install::install_package`
-/// made, not by re-fetching the old version from `dl.breadway.dev`.
-/// Deliberately backup-based: `index.json`'s minisign signature only covers
-/// the *current* published version's checksums, so verifying an old version
-/// pulled fresh from the server would only be checkable against its
-/// unsigned per-version `.sha256` sidecar file, a materially weaker
-/// guarantee than bakery's normal trust model. The local backup sidesteps
-/// that gap: it's bytes bakery itself copied from a binary that was
-/// already verified against a signed index at the time it was installed.
-fn cmd_rollback(pkg_name: &str, bin_dir: &std::path::Path) -> Result<()> {
-    let installed = state::State::load()?
-        .packages
-        .get(pkg_name)
-        .cloned()
-        .ok_or_else(|| anyhow::anyhow!("{pkg_name} is not installed"))?;
-
-    let target_version = installed.previous_version.clone().ok_or_else(|| {
-        anyhow::anyhow!("no previous version recorded for {pkg_name}, nothing to roll back to")
-    })?;
-
-    ui::action("Rolling back", pkg_name, Some(&target_version));
-
-    let backup_dir = state::backup_dir(pkg_name, &target_version);
-    if !backup_dir.exists() {
-        bail!(
-            "no local backup found for {pkg_name} {target_version} at {}, cannot roll back",
-            backup_dir.display()
-        );
-    }
-
-    let binary_sha256 = restore_binaries(&backup_dir, &installed.binaries, bin_dir)?;
-
-    let from_version = installed.version.clone();
-    state::State::with_lock(|state| {
-        if let Some(pkg) = state.packages.get_mut(pkg_name) {
-            pkg.version = target_version.clone();
-            pkg.previous_version = Some(from_version.clone());
-            pkg.binary_sha256 = binary_sha256.clone();
-        }
-        Ok(())
-    })?;
-
-    // Best-effort: a leftover backup dir after a successful rollback just
-    // wastes disk, it's not a correctness problem, so a failure here
-    // shouldn't fail the rollback itself.
-    let _ = std::fs::remove_dir_all(&backup_dir);
-
-    println!(
-        "  {}",
-        ui::ok(&format!(
-            "rolled back {pkg_name}  {}  →  {target_version}",
-            ui::dim(&from_version)
-        ))
-    );
     Ok(())
 }
 
@@ -1131,6 +1015,75 @@ mod tests {
     }
 
     #[test]
+    fn dependencies_follow_active_track_even_for_a_current_parent() {
+        if std::env::var_os("BAKERY_TEST_DEP_CHILD").is_none() {
+            let dir = tempdir().unwrap();
+            assert!(std::process::Command::new(std::env::current_exe().unwrap())
+                .args([
+                    "--exact",
+                    "tests::dependencies_follow_active_track_even_for_a_current_parent"
+                ])
+                .env("BAKERY_TEST_DEP_CHILD", "1")
+                .env("XDG_STATE_HOME", dir.path())
+                .status()
+                .unwrap()
+                .success());
+            return;
+        }
+        let mut parent = empty_binary_package("parent", "1.0.0", "");
+        parent.bread_deps.push("child".into());
+        let mut child = empty_binary_package("child", "2.0.0", "");
+        child.binaries.clear();
+        let index = manifest::Index {
+            version: "1".into(),
+            packages: [("parent".into(), parent), ("child".into(), child)].into(),
+        };
+        let dir = tempdir().unwrap();
+        let layout = prefix::Layout::from_prefix(dir.path(), None);
+        for old in [None, Some(("1.0.0", "stable")), Some(("3.0.0", "dev"))] {
+            let mut state = state::State::default();
+            for (name, version, track) in [("parent", "1.0.0", "stable")]
+                .into_iter()
+                .chain(old.map(|(v, t)| ("child", v, t)))
+            {
+                state.record(serde_json::from_value(serde_json::json!({"name":name,"version":version,"track":track,"binaries":[],"services":[],"installed_at":""})).unwrap());
+            }
+            state.save().unwrap();
+            cmd_install(&index, "parent", &layout, Track::Stable, true, true, false).unwrap();
+            let after = state::State::load().unwrap();
+            assert_eq!(after.packages["child"].version, "2.0.0");
+            assert_eq!(after.packages["child"].track, Track::Stable);
+        }
+    }
+
+    #[test]
+    fn doctor_reports_missing_deps_and_files() {
+        let dir = tempdir().unwrap();
+        let layout = prefix::Layout::from_prefix(dir.path(), None);
+        let mut pkg = empty_binary_package("app", "1.0.0", "");
+        let mut state = state::State::default();
+        state.record(serde_json::from_value(serde_json::json!({"name":"app","version":"1.0.0","binaries":["app"],"services":[],"installed_at":""})).unwrap());
+        let check = |pkg: manifest::Package| {
+            diagnose(
+                None,
+                &layout,
+                &manifest::Index {
+                    version: "1".into(),
+                    packages: [("app".to_string(), pkg)].into(),
+                },
+                &state,
+            )
+        };
+        assert!(check(pkg.clone()).is_err());
+        fs::create_dir_all(&layout.bin_dir).unwrap();
+        fs::write(layout.bin_dir.join("app"), "app").unwrap();
+        assert!(check(pkg.clone()).is_ok());
+        pkg.system_deps
+            .push("bakery-test-dependency-absent-27189".into());
+        assert!(check(pkg).is_err());
+    }
+
+    #[test]
     fn install_with_deps_dry_run_does_not_download_or_write() {
         let name = "faketestpkg-dry-run";
         // A reserved, essentially-guaranteed-unreachable port: if dry-run
@@ -1202,39 +1155,5 @@ mod tests {
             verify_binary(dir.path(), "mypkg", None),
             VerifyStatus::Unknown
         );
-    }
-
-    #[test]
-    fn restore_binaries_round_trips_backup_into_bin_dir() {
-        let dir = tempdir().unwrap();
-        let backup_dir = dir.path().join("backup");
-        fs::create_dir_all(&backup_dir).unwrap();
-        fs::write(backup_dir.join("mypkg"), b"old version bytes").unwrap();
-        let bin_dir = dir.path().join("bin");
-        fs::create_dir_all(&bin_dir).unwrap();
-
-        let hashes = restore_binaries(&backup_dir, &["mypkg".to_string()], &bin_dir).unwrap();
-
-        assert_eq!(
-            fs::read(bin_dir.join("mypkg")).unwrap(),
-            b"old version bytes"
-        );
-        assert_eq!(
-            hashes["mypkg"],
-            hex::encode(Sha256::digest(b"old version bytes"))
-        );
-    }
-
-    #[test]
-    fn restore_binaries_errors_clearly_when_backup_missing() {
-        let dir = tempdir().unwrap();
-        let backup_dir = dir.path().join("backup");
-        let bin_dir = dir.path().join("bin");
-        fs::create_dir_all(&bin_dir).unwrap();
-
-        let err = restore_binaries(&backup_dir, &["mypkg".to_string()], &bin_dir).unwrap_err();
-
-        assert!(err.to_string().contains("missing"));
-        assert!(fs::read_dir(&bin_dir).unwrap().next().is_none());
     }
 }

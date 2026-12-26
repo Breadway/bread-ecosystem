@@ -50,13 +50,17 @@ fi
 flock "${_lock_fd}"
 
 # Read the product list from the registry TOML instead of a hardcoded array.
-mapfile -t products < <(python3 -c "
+product_list="$(python3 - "${SCRIPT_DIR}/registry/bread-ecosystem.toml" <<'PY'
 import tomllib, sys
-with open('${SCRIPT_DIR}/registry/bread-ecosystem.toml', 'rb') as f:
+with open(sys.argv[1], 'rb') as f:
     d = tomllib.load(f)
+if not d['products']:
+    raise ValueError('empty product registry')
 for p in d['products']:
     print(p['name'], p['repo'])
-")
+PY
+)"
+mapfile -t products <<<"$product_list"
 
 # Build a JSON package entry for one product.
 # $1 = product name, $2 = github repo slug
@@ -94,28 +98,56 @@ build_package_json() {
     fi
     if [[ ! -f "${bakery_toml}" ]]; then
         echo "ERROR: bakery.toml not found for ${name}: the release workflow must copy it to \${PKG_ROOT}/${name}/\${VERSION}/bakery.toml" >&2
-        return 1
+        return 2
     fi
 
-    local license_file_name desktop_file_name data_archive_name
-    license_file_name="$(python3 -c "
-import tomllib
-with open('${bakery_toml}', 'rb') as f:
-    d = tomllib.load(f)
-print(d.get('license_file', ''))
-" 2>/dev/null || true)"
-    desktop_file_name="$(python3 -c "
-import tomllib
-with open('${bakery_toml}', 'rb') as f:
-    d = tomllib.load(f)
-print(d.get('desktop_file', ''))
-" 2>/dev/null || true)"
-    data_archive_name="$(python3 -c "
-import tomllib
-with open('${bakery_toml}', 'rb') as f:
-    d = tomllib.load(f)
-print(d.get('data_archive', ''))
-" 2>/dev/null || true)"
+    local metadata license_file_name desktop_file_name data_archive_name
+    metadata="$(python3 - "${bakery_toml}" "${version_dir}" <<'PY'
+import hashlib, json, sys, tomllib
+from pathlib import Path
+
+root = Path(sys.argv[2])
+with open(sys.argv[1], 'rb') as f:
+    data = tomllib.load(f)
+
+def checksum(name):
+    if not name or Path(name).name != name:
+        raise ValueError(f'invalid artifact: {name!r}')
+    with (root / name).open('rb') as f:
+        return hashlib.file_digest(f, 'sha256').hexdigest()
+
+result = {'description': data.get('description', ''), 'services': [], 'config': None}
+if not isinstance(result['description'], str):
+    raise ValueError('expected a description string')
+for key in ['system_deps', 'optional_system_deps', 'bread_deps', 'post_install']:
+    section = data.get('install', {}) if key == 'post_install' else data
+    values = section.get(key, [])
+    if not isinstance(values, list) or not all(isinstance(x, str) for x in values):
+        raise ValueError(f'{key} must be a string array')
+    result[key] = values
+if not isinstance(data.get('service', []), list):
+    raise ValueError('expected service array')
+for svc in data.get('service', []):
+    enable = svc.get('enable', False)
+    if not isinstance(enable, bool):
+        raise ValueError('service.enable must be a boolean')
+    result['services'].append(dict(unit=svc['unit'], enable=enable, sha256=checksum(svc['unit'])))
+if 'config' in data:
+    cfg = data['config']
+    if not isinstance(cfg['dir'], str) or not cfg['dir']:
+        raise ValueError('expected config.dir')
+    result['config'] = {'dir': cfg['dir']}
+    if 'example' in cfg:
+        result['config'].update(example=cfg['example'], example_sha256=checksum(cfg['example']))
+for key in ['license_file', 'desktop_file', 'data_archive']:
+    result[key] = data.get(key)
+    result[key + '_sha256'] = checksum(data[key]) if key in data else None
+print(json.dumps(result))
+PY
+    )" || return 2
+    license_file_name="$(jq -r '.license_file // empty' <<<"$metadata")"
+    desktop_file_name="$(jq -r '.desktop_file // empty' <<<"$metadata")"
+    data_archive_name="$(jq -r '.data_archive // empty' <<<"$metadata")"
 
     # Collect all binaries in the version dir (executables only; skip metadata files).
     local binaries_json="[]"
@@ -155,6 +187,10 @@ print(d.get('data_archive', ''))
         fi
         local sha256
         sha256="$(awk '{print $1}' "${sha256_path}")"
+        if [[ ! $sha256 =~ ^[0-9a-f]{64}$ ]]; then
+            echo "ERROR: invalid checksum in ${sha256_path}" >&2
+            return 2
+        fi
         local dl_url="${URL_ROOT}/${name}/${version}/${bin_name}"
         # dev/beta builds never get a real GitHub Release (see the dev/beta
         # CI workflows, that step is intentionally skipped for those
@@ -177,177 +213,8 @@ print(d.get('data_archive', ''))
         binaries_json="$(jq -n --argjson arr "${binaries_json}" --argjson e "${entry}" '$arr + [$e]')"
     done
 
-    local description system_deps optional_system_deps bread_deps services config post_install
-
-    description="$(python3 -c "
-import tomllib
-with open('${bakery_toml}', 'rb') as f:
-    d = tomllib.load(f)
-print(d.get('description', ''))
-" 2>/dev/null || true)"
-
-    system_deps="$(python3 -c "
-import tomllib, json
-with open('${bakery_toml}', 'rb') as f:
-    d = tomllib.load(f)
-print(json.dumps(d.get('system_deps', [])))
-" 2>/dev/null || echo "[]")"
-
-    optional_system_deps="$(python3 -c "
-import tomllib, json
-with open('${bakery_toml}', 'rb') as f:
-    d = tomllib.load(f)
-print(json.dumps(d.get('optional_system_deps', [])))
-" 2>/dev/null || echo "[]")"
-
-    bread_deps="$(python3 -c "
-import tomllib, json
-with open('${bakery_toml}', 'rb') as f:
-    d = tomllib.load(f)
-print(json.dumps(d.get('bread_deps', [])))
-" 2>/dev/null || echo "[]")"
-
-    # [[service]] entries → [{unit, enable, sha256}]. sha256 comes from the
-    # actual unit file shipped in this version dir, the same
-    # artifact-integrity guarantee binaries already get. A missing unit file
-    # gets an empty sha256; install.rs refuses to install an unverified
-    # download rather than silently skipping the check.
-    service_units="$(python3 -c "
-import tomllib, json
-with open('${bakery_toml}', 'rb') as f:
-    d = tomllib.load(f)
-svcs = d.get('service', [])
-print(json.dumps([{'unit': s['unit'], 'enable': s.get('enable', False)} for s in svcs]))
-" 2>/dev/null || echo "[]")"
-
-    services="[]"
-    while IFS= read -r svc_entry; do
-        [[ -z "${svc_entry}" ]] && continue
-        unit_name="$(echo "${svc_entry}" | jq -r '.unit')"
-        enable="$(echo "${svc_entry}" | jq -r '.enable')"
-        unit_path="${version_dir}/${unit_name}"
-        unit_sha256=""
-        if [[ -f "${unit_path}" ]]; then
-            unit_sha256="$(sha256sum "${unit_path}" | awk '{print $1}')"
-        else
-            echo "  warning: service unit '${unit_name}' not found at ${unit_path}" >&2
-        fi
-        svc_json="$(jq -n --arg unit "${unit_name}" --argjson enable "${enable}" --arg sha256 "${unit_sha256}" \
-            '{unit: $unit, enable: $enable, sha256: $sha256}')"
-        services="$(jq -n --argjson arr "${services}" --argjson e "${svc_json}" '$arr + [$e]')"
-    done < <(echo "${service_units}" | jq -c '.[]')
-
-    # [config] → {dir, example?, example_sha256?} or null
-    config="$(python3 -c "
-import tomllib, json
-with open('${bakery_toml}', 'rb') as f:
-    d = tomllib.load(f)
-cfg = d.get('config')
-if cfg:
-    obj = {'dir': cfg['dir']}
-    if 'example' in cfg:
-        obj['example'] = cfg['example']
-    print(json.dumps(obj))
-else:
-    print('null')
-" 2>/dev/null || echo "null")"
-    if [[ "${config}" != "null" ]]; then
-        example_name="$(echo "${config}" | jq -r '.example // empty')"
-        if [[ -n "${example_name}" ]]; then
-            example_path="${version_dir}/${example_name}"
-            example_sha256=""
-            if [[ -f "${example_path}" ]]; then
-                example_sha256="$(sha256sum "${example_path}" | awk '{print $1}')"
-            else
-                echo "  warning: config.example '${example_name}' not found at ${example_path}" >&2
-            fi
-            config="$(echo "${config}" | jq -c --arg sha "${example_sha256}" '. + {example_sha256: $sha}')"
-        fi
-    fi
-
-    post_install="$(python3 -c "
-import tomllib, json
-with open('${bakery_toml}', 'rb') as f:
-    d = tomllib.load(f)
-print(json.dumps(d.get('install', {}).get('post_install', [])))
-" 2>/dev/null || echo "[]")"
-
-    # license_file / desktop_file: plain filename fields in bakery.toml
-    # (names already read above, before the binaries loop), same "artifact
-    # in the version dir, sha256 computed here" pattern as config.example.
-    # Empty string (not null) when unset, matching how the rest of this
-    # script signals "field absent" to jq below.
-    license_file="${license_file_name}"
-    license_file_sha256=""
-    if [[ -n "${license_file}" ]]; then
-        license_path="${version_dir}/${license_file}"
-        if [[ -f "${license_path}" ]]; then
-            license_file_sha256="$(sha256sum "${license_path}" | awk '{print $1}')"
-        else
-            echo "  warning: license_file '${license_file}' not found at ${license_path}" >&2
-            license_file=""
-        fi
-    fi
-
-    desktop_file="${desktop_file_name}"
-    desktop_file_sha256=""
-    if [[ -n "${desktop_file}" ]]; then
-        desktop_path="${version_dir}/${desktop_file}"
-        if [[ -f "${desktop_path}" ]]; then
-            desktop_file_sha256="$(sha256sum "${desktop_path}" | awk '{print $1}')"
-        else
-            echo "  warning: desktop_file '${desktop_file}' not found at ${desktop_path}" >&2
-            desktop_file=""
-        fi
-    fi
-
-    data_archive="${data_archive_name}"
-    data_archive_sha256=""
-    if [[ -n "${data_archive}" ]]; then
-        data_archive_path="${version_dir}/${data_archive}"
-        if [[ -f "${data_archive_path}" ]]; then
-            data_archive_sha256="$(sha256sum "${data_archive_path}" | awk '{print $1}')"
-        else
-            echo "  warning: data_archive '${data_archive}' not found at ${data_archive_path}" >&2
-            data_archive=""
-        fi
-    fi
-
-    jq -n \
-        --arg name "${name}" \
-        --arg description "${description}" \
-        --arg version "${version}" \
-        --argjson binaries "${binaries_json}" \
-        --argjson system_deps "${system_deps}" \
-        --argjson optional_system_deps "${optional_system_deps}" \
-        --argjson bread_deps "${bread_deps}" \
-        --argjson services "${services}" \
-        --argjson config "${config}" \
-        --argjson post_install "${post_install}" \
-        --arg license_file "${license_file}" \
-        --arg license_file_sha256 "${license_file_sha256}" \
-        --arg desktop_file "${desktop_file}" \
-        --arg desktop_file_sha256 "${desktop_file_sha256}" \
-        --arg data_archive "${data_archive}" \
-        --arg data_archive_sha256 "${data_archive_sha256}" \
-        '{
-            name: $name,
-            description: $description,
-            version: $version,
-            binaries: $binaries,
-            system_deps: $system_deps,
-            optional_system_deps: $optional_system_deps,
-            bread_deps: $bread_deps,
-            services: $services,
-            config: $config,
-            post_install: $post_install,
-            license_file: (if $license_file == "" then null else $license_file end),
-            license_file_sha256: (if $license_file_sha256 == "" then null else $license_file_sha256 end),
-            desktop_file: (if $desktop_file == "" then null else $desktop_file end),
-            desktop_file_sha256: (if $desktop_file_sha256 == "" then null else $desktop_file_sha256 end),
-            data_archive: (if $data_archive == "" then null else $data_archive end),
-            data_archive_sha256: (if $data_archive_sha256 == "" then null else $data_archive_sha256 end)
-        }'
+    jq --arg name "$name" --arg version "$version" --argjson binaries "$binaries_json" \
+        '. + {name: $name, version: $version, binaries: $binaries}' <<<"$metadata"
 }
 
 # Assemble the full index.
@@ -367,7 +234,12 @@ for entry in "${products[@]}"; do
     name="$(echo "${entry}" | awk '{print $1}')"
     repo="$(echo "${entry}" | awk '{print $2}')"
     echo "processing ${name}…"
-    pkg="$(build_package_json "${name}" "${repo}")" || { echo "  skipping ${name}"; continue; }
+    pkg="$(build_package_json "${name}" "${repo}")" || {
+        rc=$?
+        if [[ $rc == 1 && ! -L "${PKG_ROOT}/${name}/latest" ]]; then continue; fi
+        echo "ERROR: refusing to publish invalid package ${name}" >&2
+        exit 1
+    }
     [[ -z "${pkg}" ]] && { echo "  skipping ${name}: no output"; continue; }
     packages_json="$(jq -n --argjson m "${packages_json}" --arg k "${name}" --argjson v "${pkg}" '$m + {($k): $v}')"
 done
