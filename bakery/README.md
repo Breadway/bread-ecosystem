@@ -78,3 +78,11 @@ reports `snapper-transactions-v1` for support and
 `snapper-transactions-configured-v1` when this invocation uses an opted-in
 system prefix. Update wrappers should check the configured token under the
 same privilege context as the update to avoid duplicate pairs.
+
+### Login tools (breadlock and breadgreet)
+
+`bakery install breadlock` (or `breadgreet`) and `bakery update breadlock` run
+pacman for the `breadway/breadlock` package, which ships both tools and the PAM
+service. Bakery records nothing for them, never downgrades, does not refresh
+pacman's databases, and leaves removal and rollback to pacman. `bakery update
+--all` does not include them.

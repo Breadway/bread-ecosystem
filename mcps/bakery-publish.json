@@ -1,0 +1,22 @@
+{
+  "repo": "Breadway/bread-ecosystem",
+  "group": "mcps",
+  "track": "dev",
+  "workflow": "dev-mcps-build.yml",
+  "artifact": "mcps-dev-binaries",
+  "products": [
+    "bread-mcp",
+    "breadboard-mcp",
+    "bridge-designer-mcp",
+    "cups-mcp",
+    "desktop-control-mcp",
+    "forgejo-mcp",
+    "klipper-mcp",
+    "mcp-3d-modeler",
+    "mcp-agent",
+    "nextcloud-mcp",
+    "opencode-agents-mcp",
+    "qbittorrent-mcp",
+    "tailscale-mcp"
+  ]
+}

@@ -1,0 +1,11 @@
+{
+  "name": "opencode-agents-mcp",
+  "version": "1.0.1",
+  "description": "Manage sessions on configured OpenCode hosts",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "opencode-agents-mcp": "./opencode-agents.mjs"
+  },
+  "license": "AGPL-3.0-only"
+}

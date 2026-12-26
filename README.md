@@ -16,6 +16,19 @@ The table below is generated from [`registry/bread-ecosystem.toml`](registry/bre
 
 | Package | Description |
 |---------|-------------|
+| `klipper-mcp` | Authenticated loopback launcher for a separately installed Klipper MCP server (requires a configured Klipper MCP checkout) |
+| `mcp-agent` | Authenticated loopback MCP agent for trusted hosts (server only, manual activation) |
+| `qbittorrent-mcp` | qBittorrent WebUI MCP server |
+| `nextcloud-mcp` | Launcher for the upstream Nextcloud MCP server |
+| `breadboard-mcp` | Breadboard issue tracker MCP server |
+| `bread-mcp` | Bread daemon MCP server |
+| `cups-mcp` | CUPS printing MCP server |
+| `tailscale-mcp` | Read-only Tailscale MCP server |
+| `forgejo-mcp` | Forgejo repository and issue MCP server |
+| `desktop-control-mcp` | Wayland desktop control MCP server for Hyprland |
+| `bridge-designer-mcp` | Bridge Designer analysis and design MCP server |
+| `opencode-agents-mcp` | OpenCode session management MCP server |
+| `mcp-3d-modeler` | CAD and mesh modeling MCP server |
 | `bakery` | Bread ecosystem package manager |
 | `bread-theme` | Shared native-accent, fixed-dark-base theming CLI for the bread ecosystem |
 | `bread` | Reactive automation daemon and CLI for Linux desktops |

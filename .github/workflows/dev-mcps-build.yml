@@ -1,0 +1,36 @@
+name: dev MCP packages
+on:
+  pull_request:
+    paths: ['mcps/**', 'scripts/*mcp*.py', '.github/workflows/dev-mcps-build.yml', 'registry/bread-ecosystem.toml']
+  push:
+    branches: [main]
+    paths: ['mcps/**', 'scripts/*mcp*.py', '.github/workflows/dev-mcps-build.yml', 'registry/bread-ecosystem.toml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: mcps/cups-mcp/go.mod
+          cache-dependency-path: mcps/mcp-agent/go.sum
+      - uses: astral-sh/setup-uv@v6
+      - run: npm install -g esbuild@0.27.7
+      - run: python3 scripts/stage-mcps.py stage
+      - run: python3 scripts/test-mcp-packages.py stage
+      - run: python3 scripts/group-mcps.py stage dist
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: mcps-dev-binaries
+          path: dist/
+          if-no-files-found: error

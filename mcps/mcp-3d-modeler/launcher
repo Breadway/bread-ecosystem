@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+prefix=$(dirname "$(dirname "$(readlink -f "$0")")")
+project="$prefix/share/mcp-3d-modeler"
+if [ "$prefix" = "$HOME/.local" ] && [ -n "${XDG_DATA_HOME:-}" ]; then
+    project="$XDG_DATA_HOME/mcp-3d-modeler"
+fi
+test -f "$project/uv.lock" || { echo 'Missing mcp-3d-modeler data archive' >&2; exit 1; }
+export UV_PROJECT_ENVIRONMENT="${XDG_CACHE_HOME:-$HOME/.cache}/mcp-3d-modeler/venv"
+export MCP3D_SCRATCH_ROOT="${MCP3D_SCRATCH_ROOT:-${XDG_STATE_HOME:-$HOME/.local/state}/mcp-3d-modeler}"
+export MCP3D_VENV_PYTHON="$UV_PROJECT_ENVIRONMENT/bin/python"
+uv sync --frozen --no-install-project --project "$project" >&2
+exec "$MCP3D_VENV_PYTHON" "$project/server.py" "$@"
