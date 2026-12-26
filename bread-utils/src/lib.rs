@@ -8,6 +8,8 @@
 //! - [`hypr`]: Hyprland IPC: socket path resolution, socket1
 //!   request/response, typed `activewindow`/`monitors` queries with
 //!   version-tolerant `fullscreen` field parsing.
+//! - [`knead`]: the same queries answered by Knead, which [`hypr`] uses by
+//!   itself when Knead is running.
 //! - [`singleton`]: correct, TOCTOU-free single-instance/PID-toggle.
 //! - [`proc`]: timeout-guarded subprocess execution.
 //! - [`atomic`]: atomic (temp-then-rename) file writes, with an optional
@@ -32,6 +34,7 @@
 
 pub mod atomic;
 pub mod hypr;
+pub mod knead;
 pub mod proc;
 pub mod screenshot_cli;
 pub mod singleton;
