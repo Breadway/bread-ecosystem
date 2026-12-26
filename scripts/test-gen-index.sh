@@ -192,17 +192,16 @@ for suffix in "${UNIT_SUFFIXES[@]}"; do
     done
 done
 
+# A declared file absent from an old release must not block the index.
+mv "$PKG_VER_DIR/fakepkg.example.toml" "$FIXTURE/saved"
+SCRIPT_DIR="$FAKE_REGISTRY" DL_DIR="$FIXTURE" bash "$REPO_ROOT/scripts/gen-index.sh" >"$GEN_LOG" 2>&1 \
+    || fail "missing declared artifact blocked publication"
+[[ "$(jq -r '.packages.fakepkg.config.example_sha256' "$OUT")" == "" ]] || fail "missing example has a checksum"
+mv "$FIXTURE/saved" "$PKG_VER_DIR/fakepkg.example.toml"
 cp "$OUT" "$FIXTURE/original"
-for failure in missing malformed; do
-    if [[ $failure == missing ]]; then
-        mv "$PKG_VER_DIR/fakepkg.service" "$FIXTURE/saved"
-    else
-        mv "$FIXTURE/saved" "$PKG_VER_DIR/fakepkg.service"
-        echo '[broken' >> "$PKG_VER_DIR/bakery.toml"
-    fi
-    if SCRIPT_DIR="$FAKE_REGISTRY" DL_DIR="$FIXTURE" bash "$REPO_ROOT/scripts/gen-index.sh" >"$GEN_LOG" 2>&1; then
-        fail "published $failure metadata"
-    fi
-    cmp "$OUT" "$FIXTURE/original" || fail "replaced working index"
-done
+echo '[broken' >> "$PKG_VER_DIR/bakery.toml"
+if SCRIPT_DIR="$FAKE_REGISTRY" DL_DIR="$FIXTURE" bash "$REPO_ROOT/scripts/gen-index.sh" >"$GEN_LOG" 2>&1; then
+    fail "published malformed metadata"
+fi
+cmp "$OUT" "$FIXTURE/original" || fail "replaced working index"
 echo "OK: all gen-index assertions passed"

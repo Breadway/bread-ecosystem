@@ -113,6 +113,11 @@ with open(sys.argv[1], 'rb') as f:
 def checksum(name):
     if not name or Path(name).name != name:
         raise ValueError(f'invalid artifact: {name!r}')
+    # Older releases omit declared files. Publishing one product regenerates
+    # every entry, so this must not block the whole index.
+    if not (root / name).is_file():
+        print(f'  warning: declared artifact {name!r} not found in {root}', file=sys.stderr)
+        return ''
     with (root / name).open('rb') as f:
         return hashlib.file_digest(f, 'sha256').hexdigest()
 
@@ -140,8 +145,9 @@ if 'config' in data:
     if 'example' in cfg:
         result['config'].update(example=cfg['example'], example_sha256=checksum(cfg['example']))
 for key in ['license_file', 'desktop_file', 'data_archive']:
-    result[key] = data.get(key)
-    result[key + '_sha256'] = checksum(data[key]) if key in data else None
+    digest = checksum(data[key]) if key in data else ''
+    result[key] = data.get(key) if digest else None
+    result[key + '_sha256'] = digest or None
 print(json.dumps(result))
 PY
     )" || return 2
