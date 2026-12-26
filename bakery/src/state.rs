@@ -46,7 +46,7 @@ pub struct State {
 impl State {
     pub fn load() -> Result<Self> {
         let path = state_path();
-        if !path.exists() {
+        if !path.try_exists()? {
             return Ok(Self::default());
         }
         let text = std::fs::read_to_string(&path).context("reading installed.json")?;
@@ -104,6 +104,18 @@ impl State {
     }
 }
 
+// Held across backup creation, placement, cleanup and manifest updates.
+pub fn mutation_lock() -> Result<std::fs::File> {
+    std::fs::create_dir_all(bakery_state_dir())?;
+    let file = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(bakery_state_dir().join("mutation.lock"))?;
+    file.try_lock_exclusive()
+        .context("another Bakery operation is running")?;
+    Ok(file)
+}
 fn state_base_dir() -> PathBuf {
     dirs::state_dir().unwrap_or_else(|| {
         dirs::home_dir()
@@ -125,8 +137,8 @@ pub fn bakery_state_dir() -> PathBuf {
 /// Local backup dir for `pkg_name`'s `version` binaries, populated by
 /// `install::install_package` right before an update overwrites the
 /// previous binaries and consumed by `bakery rollback`. See
-/// `install::backup_current_binary`'s doc comment for why this is a local
-/// snapshot rather than a re-fetch of the old version from the server.
+/// `generation::snapshot`'s doc comment for why this is a local
+/// snapshot rather than a re-fetch.
 pub fn backup_dir(pkg_name: &str, version: &str) -> PathBuf {
     state_base_dir()
         .join("bakery/backups")

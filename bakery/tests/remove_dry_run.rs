@@ -140,6 +140,87 @@ fn stdout(output: &Output) -> String {
     String::from_utf8_lossy(&output.stdout).into_owned()
 }
 
+#[test]
+fn rollback_toggles_binary_sets_and_prune_protects_the_target() {
+    let f = Fixture::new();
+    f.seed_package();
+    let mut state: serde_json::Value =
+        serde_json::from_slice(&fs::read(f.installed_path()).unwrap()).unwrap();
+    let pkg = &mut state["packages"]["fakepkg"];
+    pkg["previous_version"] = "0.9.0".into();
+    let mut old = pkg.clone();
+    old["version"] = "0.9.0".into();
+    old["binaries"] = serde_json::json!(["prior", "extra"]);
+    let root = f.state_home.join("bakery/backups/fakepkg");
+    let backup = root.join("0.9.0");
+    let stale = root.join("0.1.0");
+    fs::create_dir_all(&backup).unwrap();
+    fs::create_dir_all(&stale).unwrap();
+    fs::write(backup.join(".bakery-generation.json"), old.to_string()).unwrap();
+    fs::write(backup.join("prior"), "old").unwrap();
+    fs::write(f.installed_path(), state.to_string()).unwrap();
+    let rollback = ["rollback", "fakepkg"];
+    assert!(!f.command(&rollback).status.success());
+    assert!(!f.prefix.join("bin/prior").exists());
+    fs::write(backup.join("extra"), "extra").unwrap();
+    for args in [
+        &["--dry-run", "track", "set", "dev"][..],
+        &["--dry-run", "rollback", "fakepkg"],
+        &["--dry-run", "clean", "--prune"],
+    ] {
+        assert!(f.command(args).status.success());
+    }
+    assert_eq!(
+        fs::read_to_string(f.installed_path()).unwrap(),
+        state.to_string()
+    );
+    assert!(f.bin_path().exists());
+    assert!(stale.exists());
+    assert!(f.command(&["clean", "--prune"]).status.success());
+    assert!(!stale.exists());
+    assert!(backup.exists());
+    assert!(f.command(&rollback).status.success());
+    assert!(!f.bin_path().exists());
+    assert_eq!(fs::read(f.prefix.join("bin/prior")).unwrap(), b"old");
+    assert!(f.command(&rollback).status.success());
+    assert_eq!(fs::read(f.bin_path()).unwrap(), b"fake executable");
+    assert!(!f.prefix.join("bin/prior").exists());
+    assert!(f.command(&["verify"]).status.success());
+}
+
+#[test]
+fn refuse_cleanup_without_valid_state() {
+    let f = Fixture::new();
+    let path = f.state_home.join("bakery/backups/fakepkg/old");
+    fs::create_dir_all(&path).unwrap();
+    for content in [None, Some("{}"), Some("bad json")] {
+        if let Some(body) = content {
+            fs::write(f.installed_path(), body).unwrap();
+        }
+        assert!(!f.command(&["clean", "--prune"]).status.success());
+        assert!(path.exists());
+    }
+}
+
+#[test]
+fn unverifiable_is_not_success_and_failed_remove_is_retryable() {
+    let f = Fixture::new();
+    f.seed_package();
+    assert!(!f.command(&["verify"]).status.success());
+    fs::remove_file(f.bin_path()).unwrap();
+    fs::create_dir(f.bin_path()).unwrap();
+    let args = ["--no-hooks", "-y", "remove", "fakepkg"];
+    assert!(!f.command(&args).status.success());
+    assert!(fs::read_to_string(f.installed_path())
+        .unwrap()
+        .contains("fakepkg"));
+    fs::remove_dir(f.bin_path()).unwrap();
+    assert!(f.command(&args).status.success());
+    assert!(!fs::read_to_string(f.installed_path())
+        .unwrap()
+        .contains("fakepkg"));
+}
+
 fn assert_under(path: &Path, root: &Path) {
     assert!(path.starts_with(root));
 }
