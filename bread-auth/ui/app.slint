@@ -1,0 +1,147 @@
+import { Button, Glyph, Note, Words } from "parts.slint";
+import { Palette } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+
+export { Theme }
+
+component Password inherits Rectangle {
+    in-out property <string> text <=> input.text;
+    in property <string> placeholder;
+    callback accepted;
+    public function take-focus() { input.focus(); }
+    height: Theme.size-field;
+    border-radius: Theme.radius-card;
+    background: Theme.raise;
+    border-width: input.has-focus ? Theme.border-thin : Theme.border-none;
+    border-color: Theme.accent;
+    input := TextInput {
+        x: Theme.space-wide;
+        width: parent.width - 2 * Theme.space-wide;
+        height: 100%;
+        input-type: password;
+        single-line: true;
+        vertical-alignment: center;
+        color: Theme.fg;
+        font-family: Theme.font;
+        font-size: Theme.text-input;
+        selection-background-color: Theme.accent;
+        selection-foreground-color: Theme.on;
+        text-cursor-width: Theme.text-cursor;
+        accessible-label: root.placeholder;
+        accepted => { root.accepted(); }
+    }
+    if input.text == "": Words {
+        x: Theme.space-wide;
+        text: root.placeholder;
+        color: Theme.mute;
+        font-size: Theme.text-input;
+    }
+}
+
+export component Prompt inherits Window {
+    in property <string> heading;
+    in property <string> message;
+    // What exactly would run, if that is known.
+    in property <string> detail;
+    in property <string> note;
+    in property <string> warning;
+    in property <string> action: "Continue";
+    // Only a yes or no is asked for.
+    in property <bool> confirm;
+    // A new password, which has to be typed twice.
+    in property <bool> fresh;
+    // The answer is being checked.
+    in property <bool> busy;
+    callback answered(string);
+    callback cancelled;
+
+    property <bool> differs: root.fresh && again.text != "" && again.text != first.text;
+    property <bool> ready: !root.busy && (root.confirm || !root.fresh || first.text == again.text);
+
+    title: root.heading;
+    background: Theme.bg;
+    default-font-family: Theme.font;
+    min-width: 420px;
+    max-width: 420px;
+    preferred-width: 420px;
+    min-height: body.preferred-height;
+    max-height: body.preferred-height;
+
+    public function begin() {
+        first.text = "";
+        again.text = "";
+        if (root.confirm) { keys.focus(); } else { first.take-focus(); }
+    }
+    public function match-tone() {
+        Palette.color-scheme = Theme.day ? ColorScheme.light : ColorScheme.dark;
+    }
+    function answer() {
+        if (root.ready) {
+            root.answered(root.confirm ? "" : first.text);
+            first.text = "";
+            again.text = "";
+        }
+    }
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) { root.cancelled(); return accept; }
+            if (event.text == Key.Return && root.confirm) { root.answer(); return accept; }
+            return reject;
+        }
+        body := VerticalLayout {
+            padding: Theme.space-section;
+            spacing: Theme.space-wider;
+            alignment: start;
+            HorizontalLayout {
+                spacing: Theme.space-large;
+                VerticalLayout {
+                    alignment: center;
+                    horizontal-stretch: 0;
+                    Glyph { name: "lock"; size: 20px; tint: Theme.accent; }
+                }
+                Words { text: root.heading; font-size: Theme.text-heading; horizontal-stretch: 1; }
+            }
+            Words { text: root.message; }
+            if root.detail != "": Rectangle {
+                border-radius: Theme.radius-control;
+                background: Theme.raise;
+                VerticalLayout {
+                    padding: Theme.space-large;
+                    Words { text: root.detail; font-family: Theme.mono; font-size: Theme.text-note; wrap: char-wrap; }
+                }
+            }
+            if root.note != "": Note { text: root.note; }
+            first := Password {
+                visible: !root.confirm;
+                height: root.confirm ? 0px : Theme.size-field;
+                placeholder: root.fresh ? "New password" : "Password";
+                accepted => { if (root.fresh) { again.take-focus(); } else { root.answer(); } }
+            }
+            again := Password {
+                visible: root.fresh;
+                height: root.fresh ? Theme.size-field : 0px;
+                placeholder: "The same again";
+                accepted => { root.answer(); }
+            }
+            // Its room is always there, as the window does not grow while it is open.
+            Words {
+                min-height: Theme.text-label * 1.4;
+                text: root.differs ? "The two are not the same yet." : root.warning;
+                color: root.differs ? Theme.amber : Theme.red;
+                font-size: Theme.text-label;
+            }
+            HorizontalLayout {
+                spacing: Theme.space-base;
+                alignment: end;
+                Button { text: "Cancel"; clicked => { root.cancelled(); } }
+                Button {
+                    text: root.busy ? "Checking" : root.action;
+                    primary: true;
+                    enabled: root.ready;
+                    clicked => { root.answer(); }
+                }
+            }
+        }
+    }
+}
