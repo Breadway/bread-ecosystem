@@ -207,3 +207,8 @@ description = "A native frontend for OpenCode, built for Knead and Bread OS"
 name = "knead"
 repo = "Breadway/knead"
 description = "The Bread OS Wayland compositor, with its bar and panel"
+
+[[products]]
+name = "breadpair"
+repo = "Breadway/breadpair"
+description = "Phone panel, notifications and bread events for a paired Android phone"
