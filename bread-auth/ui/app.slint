@@ -1,8 +1,9 @@
 import { Button, Glyph, Note, Words } from "parts.slint";
 import { Palette } from "std-widgets.slint";
 import { Theme } from "theme.slint";
+import { Passwords } from "passwords.slint";
 
-export { Theme }
+export { Theme, Passwords }
 
 component Password inherits Rectangle {
     in-out property <string> text <=> input.text;

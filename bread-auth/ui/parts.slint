@@ -80,13 +80,15 @@ export component Ring inherits Rectangle {
 export component Button inherits Rectangle {
     in property <string> text;
     in property <bool> primary;
+    // For what cannot be undone.
+    in property <bool> danger;
     in property <bool> enabled: true;
     callback clicked;
     public function take-focus() { keys.focus(); }
     height: Theme.size-button;
     horizontal-stretch: 0;
     border-radius: Theme.radius-control;
-    background: primary
+    background: danger ? (press.has-hover ? Theme.red.mix(Theme.fg, 85%) : Theme.red) : primary
         ? (press.has-hover && enabled ? Theme.accent.mix(Theme.fg, 85%) : Theme.accent)
         : (press.has-hover && enabled ? Theme.button-hover : Theme.raise2);
     opacity: enabled ? 1 : Theme.opacity-disabled;
@@ -101,7 +103,7 @@ export component Button inherits Rectangle {
         alignment: center;
         Words {
             text: root.text;
-            color: root.primary ? Theme.on : Theme.fg;
+            color: root.danger ? (Theme.day ? white : Theme.on-red) : root.primary ? Theme.on : Theme.fg;
             wrap: no-wrap;
         }
     }

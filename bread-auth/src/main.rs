@@ -6,6 +6,7 @@ mod helper;
 mod identity;
 mod keyring;
 mod look;
+mod passwords;
 mod polkit;
 mod session;
 mod ui;
@@ -14,10 +15,12 @@ use anyhow::{Result, bail};
 
 slint::include_modules!();
 
-const USAGE: &str = "Usage: bread-auth [--version]
+const USAGE: &str = "Usage: bread-auth [--passwords | --version]
 
 Runs in the background and asks for passwords: for administrator rights and for
-the keyring. Start it with the desktop.";
+the keyring. Start it with the desktop.
+
+With --passwords, shows the saved passwords instead.";
 
 /// Nobody else may read this process's memory, and it leaves no core dump.
 fn keep_private() {
@@ -50,8 +53,9 @@ fn serve() -> Result<()> {
 }
 
 fn main() -> Result<()> {
-    match std::env::args().nth(1).as_deref() {
-        None => {}
+    let first = std::env::args().nth(1);
+    match first.as_deref() {
+        None | Some("--passwords") => {}
         Some("-V" | "--version") => {
             println!("bread-auth {}", env!("CARGO_PKG_VERSION"));
             return Ok(());
@@ -69,6 +73,10 @@ fn main() -> Result<()> {
         .init();
     keep_private();
     slint::BackendSelector::new().select()?;
+    if first.is_some() {
+        slint::set_xdg_app_id("com.breadway.passwords")?;
+        return passwords::open();
+    }
     slint::set_xdg_app_id("com.breadway.auth")?;
     let served = std::thread::spawn(|| {
         let served = serve();

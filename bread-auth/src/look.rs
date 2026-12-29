@@ -12,7 +12,27 @@ use std::{
 use serde_json::Value;
 use slint::{Color, ComponentHandle, SharedString, Timer, TimerMode};
 
-use crate::{Prompt, Theme};
+use crate::{Passwords, Prompt, Theme};
+
+/// A window that wears the theme.
+pub trait Themed: ComponentHandle + 'static {
+    fn theme(&self) -> Theme<'_>;
+    fn match_tone(&self);
+}
+
+macro_rules! themed {
+    ($($window:ident)*) => {
+        $(impl Themed for $window {
+            fn theme(&self) -> Theme<'_> {
+                self.global::<Theme>()
+            }
+            fn match_tone(&self) {
+                self.invoke_match_tone();
+            }
+        })*
+    };
+}
+themed!(Prompt Passwords);
 
 /// How far text must stand out from what is behind it.
 const CONTRAST: f32 = 4.5;
@@ -86,8 +106,8 @@ fn timing(stiffness: f64, damping: f64, instant: bool) -> (i64, i64, bool) {
 }
 
 /// Use what Knead says about itself.
-pub fn from_knead(window: &Prompt, all: &Value) {
-    let theme = window.global::<Theme>();
+pub fn from_knead(window: &impl Themed, all: &Value) {
+    let theme = window.theme();
     macro_rules! take {
         ($read:expr; $($name:literal $set:ident,)*) => {
             $(if let Some(value) = $read(&all[$name]) { theme.$set(value); })*
@@ -141,7 +161,7 @@ pub fn from_knead(window: &Prompt, all: &Value) {
         SharedString::from(drawing.unwrap_or_default())
     });
     theme.set_glyphs(turn);
-    window.invoke_match_tone();
+    window.match_tone();
 }
 
 /// Where the colours of the wallpaper are kept.
@@ -155,8 +175,8 @@ fn palette() -> Option<PathBuf> {
     Some(cache.join("bread/palette.json"))
 }
 
-fn from_palette(window: &Prompt, all: &Value) {
-    let theme = window.global::<Theme>();
+fn from_palette(window: &impl Themed, all: &Value) {
+    let theme = window.theme();
     if let (Some(bg), Some(fg)) = (
         colour(&all["special"]["background"]),
         colour(&all["special"]["foreground"]),
@@ -172,11 +192,11 @@ fn from_palette(window: &Prompt, all: &Value) {
         let ink = if is_light(accent) { 0x10 } else { 0xff };
         theme.set_on(Color::from_rgb_u8(ink, ink, ink));
     }
-    window.invoke_match_tone();
+    window.match_tone();
 }
 
 /// Follow Knead for as long as it runs. Returns false if it is not there.
-fn follow_knead(window: &Prompt) -> bool {
+fn follow_knead(window: &impl Themed) -> bool {
     // Not every program is started by Knead, but all know its display.
     let guess = || {
         let folder = PathBuf::from(env::var_os("XDG_RUNTIME_DIR")?);
@@ -217,7 +237,7 @@ fn follow_knead(window: &Prompt) -> bool {
 
 /// Take the look and keep it current. The returned timer must be kept for as
 /// long as the window, or the wallpaper is no longer followed.
-pub fn follow(window: &Prompt) -> Option<Timer> {
+pub fn follow(window: &impl Themed) -> Option<Timer> {
     if follow_knead(window) {
         return None;
     }
