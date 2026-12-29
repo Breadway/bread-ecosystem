@@ -52,6 +52,7 @@ The table below is generated from [`registry/bread-ecosystem.toml`](registry/bre
 | `breadbin` | The files app for Bread OS, also as the file picker of other programs |
 | `bread-auth` | Asks for administrator and keyring passwords on Bread OS, and shows the saved ones |
 | `breadcalc` | The calculator for Bread OS |
+| `breadedit` | The text editor for Bread OS |
 | `breadcode` | A native frontend for OpenCode, built for Knead and Bread OS |
 | `knead` | The Bread OS Wayland compositor, with its bar and panel |
 | `breadpair` | Phone panel, notifications and bread events for a paired Android phone |
@@ -186,6 +187,7 @@ Hermes and `get.sh` are unchanged; they keep the user-local default. See
 | `breadpad` | `gtk4` `gtk4-layer-shell` | `rocm-hip-runtime` `ollama` `hyprland` |
 | `breadcalc` | `fontconfig` `gmp` `mpfr` `libmpc` `wl-clipboard` `curl` | none |
 | `breadcode` | `fontconfig` `libxkbcommon` `wayland` `libglvnd` | none |
+| `breadedit` | `fontconfig` `wl-clipboard` `xdg-desktop-portal` | `hunspell-en_us` |
 
 Install all required deps with `sudo pacman -S <packages>`. Use `pacman -Q <pkg>` to check whether any are already present.
 

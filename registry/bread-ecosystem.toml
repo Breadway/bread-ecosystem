@@ -209,6 +209,11 @@ repo = "Breadway/breadcalc"
 description = "The calculator for Bread OS"
 
 [[products]]
+name = "breadedit"
+repo = "Breadway/breadedit"
+description = "The text editor for Bread OS"
+
+[[products]]
 name = "breadcode"
 repo = "Breadway/breadcode"
 description = "A native frontend for OpenCode, built for Knead and Bread OS"
