@@ -27,6 +27,21 @@ fn late_failure_restores_overwritten_and_removes_new_files() {
     assert!(!dir.path().join("second").exists());
 }
 
+#[test]
+fn a_lost_binary_does_not_stop_the_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let dest = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("kept"), "old").unwrap();
+    let pkg = serde_json::from_value(serde_json::json!({"name":"test","version":"1","binaries":["lost","kept"],"services":[],"installed_at":""})).unwrap();
+    snapshot(&pkg, dir.path(), dest.path()).unwrap();
+    assert_eq!(fs::read(dest.path().join("kept")).unwrap(), b"old");
+    // Rolling back only asks for what was saved.
+    let saved: InstalledPackage =
+        serde_json::from_slice(&fs::read(dest.path().join(META)).unwrap()).unwrap();
+    assert_eq!(saved.binaries, ["kept"]);
+    assert!(saved.binary_sha256.contains_key("kept") && saved.binary_sha256.len() == 1);
+}
+
 fn validate(pkg: &InstalledPackage) -> Result<()> {
     safe(&pkg.name, "package")?;
     safe(&pkg.version, "version")?;
@@ -41,13 +56,25 @@ fn validate(pkg: &InstalledPackage) -> Result<()> {
     Ok(())
 }
 
-fn snapshot(pkg: &InstalledPackage, dir: &Path) -> Result<()> {
-    let dest = state::backup_dir(&pkg.name, &pkg.version);
-    fs::create_dir_all(&dest)?;
+fn snapshot(pkg: &InstalledPackage, dir: &Path, dest: &Path) -> Result<()> {
+    fs::create_dir_all(dest)?;
     let mut saved = pkg.clone();
     saved.binary_sha256.clear();
+    saved.binaries.clear();
     for name in &pkg.binaries {
-        let bytes = fs::read(dir.join(name)).with_context(|| format!("backing up {name}"))?;
+        let bytes = match fs::read(dir.join(name)) {
+            Ok(bytes) => bytes,
+            // The update is what brings a lost file back, so it must not stop here.
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+                eprintln!(
+                    "  {}",
+                    crate::ui::warn(&format!("{name} was missing, so it is not backed up"))
+                );
+                continue;
+            }
+            Err(e) => return Err(e).with_context(|| format!("backing up {name}")),
+        };
+        saved.binaries.push(name.clone());
         saved
             .binary_sha256
             .insert(name.clone(), hex::encode(Sha256::digest(&bytes)));
@@ -88,7 +115,7 @@ pub fn apply(
         }
     }
     if let Some(pkg) = old {
-        snapshot(pkg, dir)?;
+        snapshot(pkg, dir, &state::backup_dir(&pkg.name, &pkg.version))?;
     }
     let mut changed = Vec::new();
     let result = (|| -> Result<()> {
