@@ -50,6 +50,7 @@ The table below is generated from [`registry/bread-ecosystem.toml`](registry/bre
 | `breadboard-desktop` | Native desktop shell for breadboard (Client package, not included in the BOS ISO) |
 | `crustd` | Tiered, power-efficient presence detection daemon for Bread (Bakery product; laptop presence daemon, not included in the BOS ISO) |
 | `breadbin` | The files app for Bread OS, also as the file picker of other programs |
+| `bread-auth` | Asks for administrator and keyring passwords on Bread OS, and shows the saved ones |
 | `breadcalc` | The calculator for Bread OS |
 | `breadcode` | A native frontend for OpenCode, built for Knead and Bread OS |
 | `knead` | The Bread OS Wayland compositor, with its bar and panel |
