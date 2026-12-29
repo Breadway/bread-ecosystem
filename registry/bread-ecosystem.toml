@@ -217,3 +217,8 @@ description = "The Bread OS Wayland compositor, with its bar and panel"
 name = "breadpair"
 repo = "Breadway/breadpair"
 description = "Phone panel, notifications and bread events for a paired Android phone"
+
+[[products]]
+name = "breadweb"
+repo = "Breadway/breadweb"
+description = "The web browser for Bread OS"
