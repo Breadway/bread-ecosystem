@@ -202,3 +202,8 @@ description = "The files app for Bread OS, also as the file picker of other prog
 name = "breadcode"
 repo = "Breadway/breadcode"
 description = "A native frontend for OpenCode, built for Knead and Bread OS"
+
+[[products]]
+name = "knead"
+repo = "Breadway/knead"
+description = "The Bread OS Wayland compositor, with its bar and panel"
