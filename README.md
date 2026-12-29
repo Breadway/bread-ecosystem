@@ -52,6 +52,8 @@ The table below is generated from [`registry/bread-ecosystem.toml`](registry/bre
 | `breadbin` | The files app for Bread OS, also as the file picker of other programs |
 | `breadcode` | A native frontend for OpenCode, built for Knead and Bread OS |
 | `knead` | The Bread OS Wayland compositor, with its bar and panel |
+| `breadpair` | Phone panel, notifications and bread events for a paired Android phone |
+| `breadweb` | The web browser for Bread OS |
 
 <!-- gen-readme-products:end -->
 
