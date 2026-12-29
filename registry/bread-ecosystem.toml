@@ -143,6 +143,11 @@ repo = "Breadway/breadclip"
 description = "Wayland clipboard history manager for Hyprland"
 
 [[products]]
+name = "breaddive"
+repo = "Breadway/breaddive"
+description = "Desktop agent with native Knead capture, approvals and workflow replay"
+
+[[products]]
 name = "breadshot"
 repo = "Breadway/breadshot"
 description = "Screenshot utility for the bread ecosystem"

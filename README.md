@@ -40,6 +40,7 @@ The table below is generated from [`registry/bread-ecosystem.toml`](registry/bre
 | `breadsearch` | Semantic system-wide search for BOS |
 | `breadram` | Memory management daemon and CLI for the bread desktop (Bakery product; not included in the BOS ISO) |
 | `breadclip` | Wayland clipboard history manager for Hyprland |
+| `breaddive` | Desktop agent with native Knead capture, approvals and workflow replay |
 | `breadshot` | Screenshot utility for the bread ecosystem |
 | `bos-settings` | System settings app for Bread OS |
 | `egress-gui` | Private networking desktop app for egress (Desktop client; the egress daemon is installed and enrolled separately) |
