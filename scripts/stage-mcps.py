@@ -123,22 +123,23 @@ def stage(product, out, work, engine):
             str(binary),
             *(p for p in files if not p.endswith("_test.go")),
         )
-        modules = json.loads(
-            "["
-            + subprocess.check_output(
-                ["go", "list", "-m", "-json", "all"], cwd=src, text=True
-            ).replace("}\n{", "},{")
-            + "]"
-        )
-        with (dest / "LICENSE").open("a") as notices:
-            for module in modules:
-                if module.get("Main") or not module.get("Dir"):
-                    continue
-                for path in sorted(Path(module["Dir"]).glob("LICENSE*")):
-                    if path.is_file():
-                        notices.write(
-                            f"\n{module['Path']}\n{path.read_text(errors='replace')}"
-                        )
+        if (src / "go.mod").is_file():
+            modules = json.loads(
+                "["
+                + subprocess.check_output(
+                    ["go", "list", "-m", "-json", "all"], cwd=src, text=True
+                ).replace("}\n{", "},{")
+                + "]"
+            )
+            with (dest / "LICENSE").open("a") as notices:
+                for module in modules:
+                    if module.get("Main") or not module.get("Dir"):
+                        continue
+                    for path in sorted(Path(module["Dir"]).glob("LICENSE*")):
+                        if path.is_file():
+                            notices.write(
+                                f"\n{module['Path']}\n{path.read_text(errors='replace')}"
+                            )
     elif name == "qbittorrent-mcp":
         run(src, "npm", "ci", "--ignore-scripts", "--no-audit", "--no-fund")
         bundle(src, "index.js", binary)
