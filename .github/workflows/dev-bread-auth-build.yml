@@ -28,7 +28,7 @@ jobs:
       - run: cargo test --release --locked
       - run: cargo build --release --locked
       - name: install cargo-about
-        run: cargo install cargo-about --locked --version 0.9.3
+        run: cargo install cargo-about --locked --version 0.9.3 --features cli
 
       - name: generate third-party notices
         run: cargo about generate --locked --manifest-path Cargo.toml --config ../about.toml --output-file ../THIRD_PARTY_NOTICES.txt ../about.hbs
