@@ -298,3 +298,6 @@ libjpeg-turbo/IJG and carries their licence terms alongside its own (see
 `LICENSE-libjpeg-turbo`). It is an optional dependency: `bread-theme` itself
 stays plain MIT and only links it in when built with the `extract` feature
 (see `bread-theme`'s own licence note in its `Cargo.toml`).
+
+Third-party components and their licences are listed in
+[THIRD_PARTY.md](THIRD_PARTY.md).

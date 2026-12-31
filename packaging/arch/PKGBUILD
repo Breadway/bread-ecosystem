@@ -14,17 +14,20 @@ license=('MIT')
 # causing undefined-symbol errors. Disable LTO.
 options=(!lto !debug)
 depends=('glibc' 'gcc-libs')
-makedepends=('rust' 'cargo')
+makedepends=('rust' 'cargo' 'cargo-about')
 source=("${pkgname}-${pkgver}.tar.gz")
 sha256sums=('SKIP')
 
 build() {
   cd "${srcdir}/${pkgname}-${pkgver}"
   cargo build --release --locked -p bakery
+  cargo about generate --locked --config about.toml --output-file THIRD_PARTY_NOTICES.txt about.hbs
 }
 
 package() {
   cd "${srcdir}/${pkgname}-${pkgver}"
   install -Dm755 target/release/bakery "${pkgdir}/usr/bin/bakery"
   install -Dm644 README.md "${pkgdir}/usr/share/doc/${pkgname}/README.md"
+  install -Dm644 LICENSE "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
+  install -Dm644 THIRD_PARTY_NOTICES.txt "${pkgdir}/usr/share/licenses/${pkgname}/THIRD_PARTY_NOTICES.txt"
 }
