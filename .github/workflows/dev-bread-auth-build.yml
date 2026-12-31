@@ -27,6 +27,12 @@ jobs:
           rustup default 1.97.1
       - run: cargo test --release --locked
       - run: cargo build --release --locked
+      - name: install cargo-about
+        run: cargo install cargo-about --locked --version 0.9.3
+
+      - name: generate third-party notices
+        run: cargo about generate --locked --manifest-path Cargo.toml --config ../about.toml --output-file ../THIRD_PARTY_NOTICES.txt ../about.hbs
+
       - name: Collect the files
         run: |
           mkdir ../dist
@@ -34,6 +40,7 @@ jobs:
           strip ../dist/bread-auth-x86_64
           (cd ../dist && sha256sum bread-auth-x86_64 | cut -d' ' -f1 > bread-auth-x86_64.sha256)
           cp data/bread-auth.desktop LICENSE bakery.toml ../dist/
+          cp ../THIRD_PARTY_NOTICES.txt ../dist/
       - uses: actions/upload-artifact@v4
         with:
           name: bread-auth-dev-binaries
