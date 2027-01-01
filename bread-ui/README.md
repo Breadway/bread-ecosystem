@@ -35,6 +35,8 @@ Files:
 - `ui/motion.slint`: `Motion` and `Curve` timing globals.
 - `ui/parts.slint`: shared components used across apps.
 
+New standard elements are exported from `@bread-ui/parts.slint`: PrimaryButton, DestructiveButton, ToolbarButton, Slider, ListLine, PictureCard, Badge, Keycap, Menu, MenuItem, Tabs, EmptyState.
+
 ## Rust side
 
 `bread_ui::look` holds the shared palette parsing, contrast, colour mixing,

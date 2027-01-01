@@ -134,6 +134,7 @@ export global Navigation {
 
 export component Press inherits TouchArea {
     in property <int> layer;
+    in property <length> corner: Theme.radius-control;
     out property <bool> focused: target.has-focus;
     in property <string> label;
     mouse-cursor: pointer;
@@ -153,9 +154,9 @@ export component Press inherits TouchArea {
         }
     }
     if target.has-focus: Rectangle {
-        border-radius: Theme.radius-control;
-        border-color: Theme.accent;
-        border-width: 2px;
+        border-radius: root.corner;
+        border-color: Theme.fg;
+        border-width: Theme.border-focus;
     }
 }
 
@@ -214,7 +215,7 @@ export component Button inherits Rectangle {
     in property <bool> fill;
     in property <bool> ghost;
     in property <bool> on;
-    in property <color> ink: primary ? Theme.on : alarm ? Theme.on-red : on ? Theme.accent : Theme.fg;
+    in property <color> ink: primary ? Theme.on : (alarm || danger) ? Theme.on-red : on ? Theme.accent : Theme.fg;
     callback clicked;
     public function take-focus() { press.take-focus(); }
     height: small ? Theme.size-button-small : Theme.size-button;
@@ -317,7 +318,7 @@ export component IconButton inherits Rectangle {
     height: root.size;
     border-radius: Theme.radius-control;
     opacity: root.enabled ? 1 : Theme.opacity-disabled;
-    background: root.on && !root.bare ? Theme.raise2 : touch.has-hover && root.enabled ? Theme.raise : Theme.raise.with-alpha(0%);
+    background: (root.on && !root.bare) || (touch.has-hover && root.enabled) ? Theme.raise2 : Theme.raise.with-alpha(0%);
     animate background { duration: Theme.fade; }
     accessible-role: button;
     accessible-label: root.label;
@@ -997,3 +998,243 @@ export component WidgetRows inherits VerticalLayout {
     }
 }
 
+// Standard v2 component names and the remaining elements from section 7.
+
+export component Slider inherits Slide {
+}
+
+export component ToolbarButton inherits Button {
+    ghost: true;
+}
+
+export component PrimaryButton inherits Button {
+    primary: true;
+}
+
+export component DestructiveButton inherits Button {
+    danger: true;
+}
+
+export component EmptyState inherits Text {
+    color: Theme.mute;
+    font-family: Theme.font;
+    font-size: Theme.text-body;
+    horizontal-alignment: center;
+    vertical-alignment: center;
+    wrap: word-wrap;
+}
+
+export component Badge inherits Rectangle {
+    in property <string> text;
+    height: 18px;
+    min-width: 18px;
+    horizontal-stretch: 0;
+    border-radius: Theme.radius-chip;
+    background: Theme.accent;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.text;
+    HorizontalLayout {
+        padding-left: Theme.space-compact;
+        padding-right: Theme.space-compact;
+        alignment: center;
+        Text {
+            text: root.text;
+            color: Theme.on;
+            font-family: Theme.font;
+            font-size: Theme.text-badge;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component Keycap inherits Rectangle {
+    in property <string> key;
+    in property <string> text;
+    in property <string> label: root.text != "" ? root.text : root.key;
+    height: 21px;
+    min-width: 21px;
+    horizontal-stretch: 0;
+    border-radius: Theme.radius-key;
+    background: Theme.raise2;
+    accessible-role: AccessibleRole.text;
+    accessible-label: root.label;
+    HorizontalLayout {
+        padding-left: Theme.space-tight;
+        padding-right: Theme.space-tight;
+        alignment: center;
+        Text {
+            text: root.label;
+            color: Theme.fg;
+            font-family: Theme.font;
+            font-size: Theme.text-note;
+            vertical-alignment: center;
+        }
+    }
+}
+
+export component ListLine inherits Rectangle {
+    in property <string> text;
+    in property <string> note;
+    in property <string> icon;
+    in property <string> end;
+    in property <bool> selected;
+    in property <bool> current;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 34px;
+    border-radius: Theme.radius-tile;
+    background: root.selected ? Theme.raise2 : press.has-hover && root.enabled ? Theme.raise : transparent;
+    border-width: root.current ? Theme.border-thin : Theme.border-none;
+    border-color: Theme.line-hover;
+    opacity: root.enabled ? 1 : Theme.opacity-disabled;
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: Theme.space-wider;
+        padding-right: Theme.space-wider;
+        spacing: Theme.space-small;
+        alignment: start;
+        if root.icon != "": Glyph {
+            name: root.icon;
+            tint: root.selected ? Theme.accent : Theme.fg;
+        }
+        Words {
+            text: root.text;
+            horizontal-stretch: 1;
+            overflow: elide;
+            color: root.enabled ? Theme.fg : Theme.mute;
+        }
+        if root.note != "": Sub {
+            text: root.note;
+            overflow: elide;
+        }
+        if root.end != "": Sub {
+            text: root.end;
+            color: root.selected ? Theme.accent : Theme.mute;
+        }
+    }
+    press := Press {
+        corner: root.border-radius;
+        label: root.text;
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component PictureCard inherits Rectangle {
+    in property <image> picture;
+    in property <string> name;
+    in property <string> label: name;
+    in property <bool> chosen;
+    in property <bool> enabled: true;
+    callback clicked;
+    min-height: 120px;
+    border-radius: Theme.radius-card;
+    background: Theme.raise;
+    border-width: root.chosen ? Theme.border-focus : Theme.border-none;
+    border-color: Theme.accent;
+    opacity: root.enabled ? 1 : Theme.opacity-disabled;
+    clip: true;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    VerticalLayout {
+        padding: 7px;
+        spacing: Theme.space-snug;
+        Rectangle {
+            border-radius: Theme.radius-tile;
+            background: Theme.raise2;
+            clip: true;
+            vertical-stretch: 1;
+            min-height: 84px;
+            Image {
+                source: root.picture;
+                width: 100%;
+                height: 100%;
+                image-fit: cover;
+            }
+        }
+        Words {
+            text: root.name;
+            horizontal-alignment: center;
+            overflow: elide;
+            font-size: Theme.text-label;
+        }
+    }
+    press := Press {
+        corner: root.border-radius;
+        label: root.label;
+        enabled: root.enabled;
+        clicked => { if (root.enabled) { root.clicked(); } }
+    }
+}
+
+export component MenuItem inherits Rectangle {
+    in property <string> text;
+    in property <string> label: text;
+    in property <string> icon;
+    in property <string> key;
+    in property <string> end;
+    in property <bool> selected;
+    in property <bool> enabled: true;
+    callback clicked;
+    height: 32px;
+    border-radius: Theme.radius-tile;
+    background: (root.selected || press.has-hover) && root.enabled ? Theme.raise2 : transparent;
+    opacity: root.enabled ? 1 : Theme.opacity-disabled;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-enabled: root.enabled;
+    accessible-action-default => { if (root.enabled) { root.clicked(); } }
+    HorizontalLayout {
+        padding-left: Theme.space-wider;
+        padding-right: Theme.space-wider;
+        spacing: Theme.space-small;
+        alignment: center;
+        if root.icon != "": Glyph { name: root.icon; tint: Theme.fg; }
+        Words {
+            text: root.text;
+            horizontal-stretch: 1;
+            overflow: elide;
+            color: root.enabled ? Theme.fg : Theme.mute;
+        }
+        if root.end != "": Sub { text: root.end; overflow: elide; }
+        if root.key != "": Keycap { key: root.key; }
+    }
+    press := Press {
+        corner: root.border-radius;
+        label: root.label;
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Menu inherits Rectangle {
+    border-radius: Theme.radius-card;
+    background: Theme.raise;
+    VerticalLayout {
+        padding: Theme.space-tight;
+        spacing: Theme.space-adjacent;
+        @children
+    }
+}
+
+export component Tabs inherits HorizontalLayout {
+    in property <[string]> items;
+    in-out property <int> current;
+    callback changed(int);
+    spacing: Theme.space-tight;
+    for item[index] in root.items : Button {
+        text: item;
+        primary: index == root.current;
+        clicked => {
+            if (root.current != index) {
+                root.current = index;
+                root.changed(index);
+            }
+        }
+    }
+}
