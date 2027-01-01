@@ -53,3 +53,14 @@ let _timer = bread_ui::follow!(
 
 See `~/Projects/Websites/bread-design-standard/standard/bread-ui-standard.md`
 for the standard itself.
+## Standard coverage
+
+`@bread-ui/bread-ui.slint` is the single import for Theme, Icons, Motion and
+every component in the Bread UI Standard: Button, PrimaryButton,
+DestructiveButton, ToolbarButton, IconButton, Field, Switch, Toggle, Row,
+ListLine, Tile, Slider/Slide, Card, PictureCard, Badge, Keycap, Meter,
+Menu/MenuItem, Title, Section, EmptyState and Tabs.
+
+New apps can start from `templates/slint-app` and use
+`bread_ui::theme_app!`. `scripts/check-ui-standard.sh` lints app UI against the
+standard; existing exceptions live in `scripts/ui-standard-allowlist.txt`.
