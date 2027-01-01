@@ -25,6 +25,12 @@ jobs:
       - name: build
         run: cargo build --release --locked -p bread-theme --bin bread-theme --features extract --target-dir target
 
+      - name: install cargo-about
+        run: cargo install cargo-about --locked --version 0.9.3 --features cli
+
+      - name: generate third-party notices
+        run: cargo about generate --locked --config about.toml --output-file THIRD_PARTY_NOTICES.txt about.hbs
+
       - name: stage artifacts
         run: |
           set -euo pipefail
@@ -34,6 +40,7 @@ jobs:
           sha256sum "dist/bread-theme-x86_64" | awk '{print $1}' > "dist/bread-theme-x86_64.sha256"
           cp "bread-theme/bakery.toml" dist/
           cp "bread-theme/LICENSE" dist/
+          cp "THIRD_PARTY_NOTICES.txt" dist/
 
       - uses: actions/upload-artifact@v4
         with:

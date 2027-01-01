@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Passwords
+GenericName=Saved passwords
+Comment=See, copy and delete the passwords that apps have saved
+Exec=bread-auth --passwords
+Icon=dialog-password
+Terminal=false
+StartupNotify=true
+StartupWMClass=com.breadway.passwords
+Categories=Utility;Security;
+Keywords=keyring;secrets;login;

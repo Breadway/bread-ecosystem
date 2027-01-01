@@ -263,7 +263,7 @@ tag time instead of leaving a hole in the stable index.
           ECO_DIR="$(mktemp -d /tmp/bread-promotion-XXXXXX)"
           trap 'rm -rf -- "${ECO_DIR}"' EXIT
           git clone --depth 1 \
-            https://git.breadway.dev/Breadway/bread-ecosystem.git "${ECO_DIR}"
+            https://github.com/Breadway/bread-ecosystem.git "${ECO_DIR}"
           bash "${ECO_DIR}/scripts/check-promotion.sh" \
             "${REPO}" "${PKG}" "${GITHUB_REF_NAME}" "${COMMIT}"
 ```
