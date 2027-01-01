@@ -42,6 +42,131 @@ fn a_lost_binary_does_not_stop_the_backup() {
     assert!(saved.binary_sha256.contains_key("kept") && saved.binary_sha256.len() == 1);
 }
 
+#[cfg(test)]
+fn spawn_isolated(test_name: &str) -> bool {
+    if std::env::var_os("BAKERY_GENERATION_CHILD").is_some() {
+        return false;
+    }
+    let state = tempfile::tempdir().unwrap();
+    assert!(std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", test_name])
+        .env("BAKERY_GENERATION_CHILD", "1")
+        .env("HOME", state.path())
+        .env("XDG_STATE_HOME", state.path())
+        .status()
+        .unwrap()
+        .success());
+    true
+}
+
+#[cfg(test)]
+fn test_package(version: &str) -> InstalledPackage {
+    let mut package: InstalledPackage = serde_json::from_value(serde_json::json!({
+        "name": "test",
+        "version": version,
+        "binaries": ["lost", "kept"],
+        "services": [],
+        "installed_at": "",
+    }))
+    .unwrap();
+    if version == "2" {
+        package.previous_version = Some("1".into());
+    }
+    package
+}
+
+#[test]
+fn update_restores_a_missing_binary_without_dropping_the_backup() {
+    if spawn_isolated("generation::update_restores_a_missing_binary_without_dropping_the_backup") {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let stage = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("kept"), "old kept").unwrap();
+    for name in ["lost", "kept"] {
+        fs::write(stage.path().join(name), format!("new {name}")).unwrap();
+    }
+    apply(
+        Some(&test_package("1")),
+        test_package("2"),
+        stage.path(),
+        dir.path(),
+        || Ok(()),
+    )
+    .unwrap();
+    assert_eq!(fs::read(dir.path().join("lost")).unwrap(), b"new lost");
+    assert_eq!(fs::read(dir.path().join("kept")).unwrap(), b"new kept");
+    let backup = state::backup_dir("test", "1");
+    assert_eq!(fs::read(backup.join("kept")).unwrap(), b"old kept");
+    assert!(!backup.join("lost").exists());
+    let saved: InstalledPackage =
+        serde_json::from_slice(&fs::read(backup.join(META)).unwrap()).unwrap();
+    assert_eq!(saved.binaries, ["kept"]);
+    assert!(saved.binary_sha256.contains_key("kept") && saved.binary_sha256.len() == 1);
+    let state = State::load().unwrap();
+    assert_eq!(state.packages["test"].version, "2");
+}
+
+#[test]
+fn late_failure_after_restoring_a_missing_binary_keeps_the_backup() {
+    if spawn_isolated("generation::late_failure_after_restoring_a_missing_binary_keeps_the_backup")
+    {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let stage = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("kept"), "old kept").unwrap();
+    for name in ["lost", "kept"] {
+        fs::write(stage.path().join(name), format!("new {name}")).unwrap();
+    }
+    let result = apply(
+        Some(&test_package("1")),
+        test_package("2"),
+        stage.path(),
+        dir.path(),
+        || bail!("injected failure"),
+    );
+    assert_eq!(result.unwrap_err().to_string(), "injected failure");
+    assert!(!dir.path().join("lost").exists());
+    assert_eq!(fs::read(dir.path().join("kept")).unwrap(), b"old kept");
+    let backup = state::backup_dir("test", "1");
+    assert_eq!(fs::read(backup.join("kept")).unwrap(), b"old kept");
+    assert!(!backup.join("lost").exists());
+    assert!(!State::load().unwrap().packages.contains_key("test"));
+}
+
+#[test]
+fn rollback_after_an_update_with_a_lost_binary_restores_the_saved_generation() {
+    if spawn_isolated(
+        "generation::rollback_after_an_update_with_a_lost_binary_restores_the_saved_generation",
+    ) {
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let stage = tempfile::tempdir().unwrap();
+    fs::write(dir.path().join("kept"), "old kept").unwrap();
+    for name in ["lost", "kept"] {
+        fs::write(stage.path().join(name), format!("new {name}")).unwrap();
+    }
+    apply(
+        Some(&test_package("1")),
+        test_package("2"),
+        stage.path(),
+        dir.path(),
+        || Ok(()),
+    )
+    .unwrap();
+    rollback("test", dir.path(), false).unwrap();
+    assert!(!dir.path().join("lost").exists());
+    assert_eq!(fs::read(dir.path().join("kept")).unwrap(), b"old kept");
+    let state = State::load().unwrap();
+    assert_eq!(state.packages["test"].version, "1");
+    assert_eq!(
+        state.packages["test"].previous_version.as_deref(),
+        Some("2")
+    );
+}
+
 fn validate(pkg: &InstalledPackage) -> Result<()> {
     safe(&pkg.name, "package")?;
     safe(&pkg.version, "version")?;
