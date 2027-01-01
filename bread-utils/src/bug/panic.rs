@@ -16,11 +16,13 @@
 //! they are serialized.
 
 use std::cell::Cell;
+use std::io::Write;
 use std::panic::PanicHookInfo;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
-use std::time::Duration;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 
@@ -44,10 +46,75 @@ pub struct Config {
     pub app: String,
     pub version: Option<String>,
     pub socket: PathBuf,
+    /// Directory where a panic marker is spooled before the send attempt, so
+    /// breadd can ingest it later when the daemon was down or slow.
+    pub spool_dir: PathBuf,
     pub include_message: bool,
 }
 
 static CONFIG: Mutex<Option<Config>> = Mutex::new(None);
+static SPOOL_SEQ: AtomicU64 = AtomicU64::new(0);
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_millis() as u64)
+        .unwrap_or(0)
+}
+
+/// Whether the running executable looks installed (parent directory `bin`),
+/// matching bread-bug's `is_installed_exe`. Stored in the spool file so
+/// breadd can drop test-build markers the same way it drops their IPC marker.
+fn exe_installed() -> Option<bool> {
+    let exe = std::env::current_exe().ok()?;
+    let exe = exe.to_string_lossy();
+    let exe = exe.strip_suffix(" (deleted)").unwrap_or(&exe);
+    let parent = Path::new(exe).parent()?.file_name()?;
+    Some(parent == "bin")
+}
+
+/// Write a durable copy of a panic marker before trying the socket. Returns
+/// the file name for breadd to remove once it has recorded the marker.
+fn spool_marker(dir: &Path, params: &Value) -> Option<String> {
+    use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt, PermissionsExt};
+
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(dir)
+        .ok()?;
+    let _ = std::fs::set_permissions(dir, std::fs::Permissions::from_mode(0o700));
+
+    let mut payload = params.clone();
+    if let Some(installed) = exe_installed() {
+        if let Some(obj) = payload.as_object_mut() {
+            obj.insert("installed".into(), Value::Bool(installed));
+        }
+    }
+    let body = serde_json::to_vec(&payload).ok()?;
+    let at = now_ms();
+    let seq = SPOOL_SEQ.fetch_add(1, Ordering::Relaxed);
+    let name = format!("{at}-{}-{seq}.json", std::process::id());
+    let path = dir.join(&name);
+    let tmp = dir.join(format!(".{name}.tmp"));
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&tmp)
+        .ok()?;
+    if file.write_all(&body).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        return None;
+    }
+    let _ = file.sync_all();
+    drop(file);
+    if std::fs::rename(&tmp, &path).is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        return None;
+    }
+    Some(name)
+}
 
 thread_local! {
     static IN_HOOK: Cell<bool> = const { Cell::new(false) };
@@ -227,7 +294,7 @@ fn report(info: &PanicHookInfo<'_>) {
     let location = info
         .location()
         .map(|l| format!("{}:{}:{}", l.file(), l.line(), l.column()));
-    let params = marker_params(
+    let mut params = marker_params(
         scrub,
         &cfg.app,
         cfg.version.as_deref(),
@@ -237,6 +304,14 @@ fn report(info: &PanicHookInfo<'_>) {
         &ips,
         &layout,
     );
+    if let Some(marker) = params.get_mut("marker").and_then(Value::as_object_mut) {
+        marker.insert("t".into(), json!(now_ms()));
+    }
+    if let Some(name) = spool_marker(&cfg.spool_dir, &params) {
+        if let Some(obj) = params.as_object_mut() {
+            obj.insert("spool".into(), Value::String(name));
+        }
+    }
     let socket = cfg.socket;
     let (tx, rx) = mpsc::channel();
     let spawned = std::thread::Builder::new()
@@ -321,6 +396,30 @@ mod tests {
             assert!(!text.contains(leak), "{leak} leaked: {text}");
         }
         assert_eq!(p["marker"]["location"], "~/src/main.rs:4:2");
+    }
+
+    #[test]
+    fn spool_marker_writes_private_file_with_payload() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("bread-utils-spool-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let params = json!({"app": "knead", "marker": {"kind": "panic", "t": 7}});
+        let name = spool_marker(&dir, &params).expect("spool write");
+        let file = dir.join(&name);
+        let value: Value = serde_json::from_slice(&std::fs::read(&file).unwrap()).unwrap();
+        assert_eq!(value["app"], "knead");
+        assert_eq!(value["marker"]["kind"], "panic");
+        assert!(value["marker"]["t"].as_u64().is_some());
+        assert!(value["installed"].is_boolean());
+        assert_eq!(
+            std::fs::metadata(&file).unwrap().permissions().mode() & 0o777,
+            0o600
+        );
+        assert_eq!(
+            std::fs::metadata(&dir).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
