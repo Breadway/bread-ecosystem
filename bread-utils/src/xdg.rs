@@ -48,6 +48,13 @@ pub fn config_home() -> PathBuf {
     base_config_dir()
 }
 
+/// `$XDG_STATE_HOME` (only if absolute) or `~/.local/state`, joined with `app`.
+pub fn state_dir(app: &str) -> PathBuf {
+    dirs::state_dir()
+        .unwrap_or_else(|| home_or_root().join(".local/state"))
+        .join(app)
+}
+
 /// `$XDG_DATA_HOME` (only if absolute) or `~/.local/share`, joined with `app`.
 pub fn data_dir(app: &str) -> PathBuf {
     dirs::data_local_dir()
@@ -111,6 +118,13 @@ mod tests {
     #[test]
     fn cache_dir_is_absolute() {
         assert!(cache_dir("breadsearch").is_absolute());
+    }
+
+    #[test]
+    fn state_dir_is_absolute() {
+        let d = state_dir("bread");
+        assert!(d.is_absolute());
+        assert!(d.ends_with("bread"));
     }
 
     #[test]

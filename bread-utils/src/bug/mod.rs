@@ -396,6 +396,9 @@ fn start(app: &str, opts: BugOptions) -> BugGuard {
             app: app.to_string(),
             version: opts.version.clone(),
             socket: socket.clone(),
+            spool_dir: crate::xdg::state_dir("bread")
+                .join("bugstore")
+                .join("pending"),
             include_message: opts.panic_message,
         });
     } else {

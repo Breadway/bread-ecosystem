@@ -172,6 +172,7 @@ fn run_child_with(mode: &str, keep_message: bool) -> Outcome {
         .args(["--exact", "child_entry", "--nocapture", "--test-threads=1"])
         .env("BUG_FIXTURE", mode)
         .env("XDG_RUNTIME_DIR", &runtime)
+        .env("XDG_STATE_HOME", dir.path().join("state"))
         .env("RUST_BACKTRACE", "0")
         .stdout(Stdio::piped())
         .stderr(Stdio::null())
@@ -303,6 +304,7 @@ fn a_custom_prior_sigsegv_handler_is_still_called_after_our_report() {
         .args(["--exact", "child_entry", "--nocapture", "--test-threads=1"])
         .env("BUG_FIXTURE", "prior_handler")
         .env("XDG_RUNTIME_DIR", &runtime)
+        .env("XDG_STATE_HOME", dir.path().join("state"))
         .env("RUST_BACKTRACE", "0")
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -345,6 +347,7 @@ fn a_failed_setup_leaves_every_signal_action_as_it_was() {
         .args(["--exact", "child_entry", "--nocapture", "--test-threads=1"])
         .env("BUG_FIXTURE", "setup_failure")
         .env("XDG_RUNTIME_DIR", dir.path())
+        .env("XDG_STATE_HOME", dir.path().join("state"))
         .env("RUST_BACKTRACE", "0")
         .output()
         .unwrap();
@@ -412,6 +415,39 @@ fn a_rust_panic_is_reported_with_message_location_and_a_stack_through_the_panick
         "hook frames leaked into the stack top: {first:#x} vs {:#x}",
         o.site.1
     );
+}
+
+#[test]
+fn a_rust_panic_without_breadd_is_spooled_on_disk() {
+    let dir = tempfile::tempdir().unwrap();
+    let runtime = dir.path().join("run");
+    std::fs::create_dir_all(&runtime).unwrap();
+    let state = dir.path().join("state");
+    let out = Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "child_entry", "--nocapture", "--test-threads=1"])
+        .env("BUG_FIXTURE", "panic")
+        .env("BUG_KEEP_MESSAGE", "1")
+        .env("XDG_RUNTIME_DIR", &runtime)
+        .env("XDG_STATE_HOME", &state)
+        .env("RUST_BACKTRACE", "0")
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(101));
+    let pending = state.join("bread/bugstore/pending");
+    let files: Vec<_> = std::fs::read_dir(&pending)
+        .unwrap_or_else(|e| panic!("pending dir missing at {}: {e}", pending.display()))
+        .filter_map(Result::ok)
+        .filter(|entry| entry.path().extension().is_some_and(|e| e == "json"))
+        .collect();
+    assert_eq!(files.len(), 1, "one pending marker expected: {:?}", files);
+    let value: Value = serde_json::from_slice(&std::fs::read(files[0].path()).unwrap()).unwrap();
+    assert_eq!(value["app"], "clip");
+    assert_eq!(value["marker"]["kind"], "panic");
+    assert_eq!(value["marker"]["message"], "fixture panic 7");
+    assert_eq!(value["marker"]["app_version"], "9.9.9");
+    assert!(value["marker"]["t"].as_u64().is_some());
+    assert!(value["installed"].is_boolean());
+    assert!(value.get("spool").is_none());
 }
 
 #[test]

@@ -61,7 +61,14 @@ layer is the only one, so it is not a complete guarantee on its own.
 ## Crash handling
 
 **Panics** use a panic hook that captures frames with `backtrace(3)`, outside
-any signal context, and sends them on a helper thread with a 400 ms deadline.
+any signal context. Before sending, the hook writes the marker atomically to
+`$XDG_STATE_HOME/bread/bugstore/pending` (0600, synced and renamed into place)
+and tags the request with that file name. A send on a helper thread with a
+400 ms deadline follows. If breadd is absent or slow, the pending file stays
+and breadd drains it on startup and once a second (`bugstore.rs`); breadd
+removes the file after recording it, so a report is not lost and is not
+recorded twice. Markers carry the panic time in `t` so a later drain keeps
+when the panic actually happened.
 
 **Native crashes** (SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGABRT) use an
 in-process signal handler, chosen over systemd-coredump because it needs no
