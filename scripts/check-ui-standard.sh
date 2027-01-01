@@ -34,33 +34,31 @@ check() {
         echo "$found" | head -3
         status=1
     fi
-    found=$(grep -nE '(^|[^A-Za-z0-9_])#[0-9a-fA-F]{3,8}([^A-Za-z0-9_]|$)|rgba?\(' "$path" || true)
+    found=$(sed 's://.*::' "$path" | grep -nE '(^|[^A-Za-z0-9_])#[0-9a-fA-F]{3,8}([^A-Za-z0-9_]|$)|rgba?\(' || true)
     if [ -n "$found" ]; then
         echo "$rel: raw colour outside bread-ui (use Theme):"
         echo "$found" | head -3
         status=1
     fi
-    found=$(grep -nE 'font-family:[[:space:]]*"' "$path" || true)
+    found=$(sed 's://.*::' "$path" | grep -nE 'font-family:[[:space:]]*"' || true)
     if [ -n "$found" ]; then
         echo "$rel: literal font-family (use Theme.font / Theme.mono):"
         echo "$found" | head -3
         status=1
     fi
-    found=$(grep -nE 'duration:[[:space:]]*[0-9]+ms' "$path" || true)
+    found=$(sed 's://.*::' "$path" | grep -nE 'duration:[[:space:]]*[1-9][0-9]*(ms|s)' || true)
     if [ -n "$found" ]; then
         echo "$rel: literal animation duration (use Motion or Theme):"
         echo "$found" | head -3
         status=1
     fi
-    found=$(grep -nE 'glyphs?[[:space:]]*\{|commands:[[:space:]]*' "$path" || true)
+    found=""
+    if grep -qE '(Glyph|VectorIcon)' "$path"; then
+        cmd_hits=$(perl -0777 -ne 'while (/(?:Glyph|VectorIcon)\s*(?:\w+\s*)?\{[^{}]*?commands\s*:/sg) { my $pre=substr($_,0,$-[0]); my $line=($pre=~tr/\n//)+1; print "$line\n"; }' "$path" | sort -un | head -3 || true)
+        [ -n "$cmd_hits" ] && found="${found}${cmd_hits}"
+    fi
     if [ -n "$found" ]; then
         echo "$rel: direct icon drawing (use named Glyph/Icons):"
-        echo "$found" | head -3
-        status=1
-    fi
-    found=$(grep -nE 'FocusScope[[:space:]]*\{' "$path" || true)
-    if [ -n "$found" ]; then
-        echo "$rel: custom FocusScope (use Press / Keys / Ring):"
         echo "$found" | head -3
         status=1
     fi

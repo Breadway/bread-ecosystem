@@ -391,9 +391,7 @@ macro_rules! follow {
         let mut on_knead = $on_knead;
         if $crate::look::listen_knead(move |value| on_knead(value)) {
             None
-        } else {
-            let path = $crate::look::palette_path();
-            let Some(path) = path else { return None };
+        } else if let Some(path) = $crate::look::palette_path() {
             let mut on_palette = $on_palette;
             let mut seen: Option<std::time::SystemTime> = None;
             let mut read = move || {
@@ -414,6 +412,8 @@ macro_rules! follow {
                 read,
             );
             Some(timer)
+        } else {
+            None
         }
     }};
 }

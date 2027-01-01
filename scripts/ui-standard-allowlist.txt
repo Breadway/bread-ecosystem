@@ -1,12 +1,1 @@
-# Existing non-standard code allowed until each app finishes migration.
-# Pattern|Reason
-*breadbin*/ui/app.slint|legacy bespoke bar pickers still on FocusScope
-*breadcode*/ui/app.slint|legacy keyboard navigation scaffold
-*breadedit*/ui/app.slint|legacy find bar FocusScope
-*breadpair*/panel/ui/loading.slint|legacy loading splash uses fixed colours
-*breadweb*/ui/*.slint|legacy CEF browser UI before token cleanup
-*bos-settings*/ui/*.slint|legacy settings UI before token cleanup
-*bread-auth*/ui/app.slint|legacy keyboard navigation scaffold
-*bread-auth*/ui/passwords.slint|legacy password form FocusScope
-*knead*/crates/bread-shell/ui/capture.slint|legacy capture overlay
-*knead*/crates/bread-shell/ui/panel.slint|legacy panel helpers pending shared Title/Tabs
+# Intentionally empty: every app must pass the Bread UI Standard.

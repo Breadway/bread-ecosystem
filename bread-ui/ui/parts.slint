@@ -64,7 +64,6 @@ export component Glyph inherits Rectangle {
     transform-rotation: expanded ? 90deg : 0deg;
     animate transform-rotation { duration: Motion.move; easing: Motion.settle; }
     in property <string> name;
-    in property <string> commands;
     in property <image> picture;
     in property <color> tint: Theme.fg;
     in property <length> size: 16px;
@@ -80,14 +79,14 @@ export component Glyph inherits Rectangle {
         height: 100%;
         image-fit: contain;
     }
-    if (root.commands != "" || root.name != "") && root.seen < 1: Path {
+    if root.name != "" && root.seen < 1: Path {
         opacity: 1 - root.seen;
         width: 100%;
         height: 100%;
         viewbox-width: 24;
         viewbox-height: 24;
         property <string> own: Theme.glyphs == 0 ? "" : Theme.glyph(root.name, Theme.glyphs);
-        commands: root.commands != "" ? root.commands : self.own != "" ? self.own : Icons.named(root.name);
+        commands: self.own != "" ? self.own : Icons.named(root.name);
         stroke: root.tint;
         stroke-width: min(root.size / 24, 1px + root.size / 60) * Theme.icon-line;
         stroke-line-cap: round;
@@ -134,6 +133,7 @@ export global Navigation {
 
 export component Press inherits TouchArea {
     in property <int> layer;
+    in property <bool> focusable: true;
     in property <length> corner: Theme.radius-control;
     out property <bool> focused: target.has-focus;
     in property <string> label;
@@ -144,7 +144,7 @@ export component Press inherits TouchArea {
     accessible-action-default => { if target.enabled { self.clicked(); } }
     public function take-focus() { target.focus(); }
     target := FocusScope {
-        enabled: root.enabled && root.layer == Navigation.layer;
+        enabled: root.enabled && root.layer == Navigation.layer && root.focusable;
         focus-on-click: false;
         key-pressed(event) => {
             if self.enabled && (event.text == Key.Return || event.text == Key.Space) {
@@ -1099,12 +1099,14 @@ export component ListLine inherits Rectangle {
     in property <bool> selected;
     in property <bool> current;
     in property <bool> enabled: true;
+    in property <bool> managed: false;
+    in property <bool> focused: false;
     callback clicked;
     height: 34px;
     border-radius: Theme.radius-tile;
     background: root.selected ? Theme.raise2 : press.has-hover && root.enabled ? Theme.raise : transparent;
-    border-width: root.current ? Theme.border-thin : Theme.border-none;
-    border-color: Theme.line-hover;
+    border-width: root.focused ? Theme.border-focus : root.current ? Theme.border-thin : Theme.border-none;
+    border-color: root.focused ? Theme.fg : Theme.line-hover;
     opacity: root.enabled ? 1 : Theme.opacity-disabled;
     accessible-role: button;
     accessible-label: root.text;
@@ -1138,6 +1140,7 @@ export component ListLine inherits Rectangle {
         corner: root.border-radius;
         label: root.text;
         enabled: root.enabled;
+        focusable: !root.managed;
         clicked => { root.clicked(); }
     }
 }
@@ -1231,31 +1234,203 @@ export component MenuItem inherits Rectangle {
     }
 }
 
+export struct MenuEntry {
+    text: string,
+    icon: string,
+    key: string,
+    end: string,
+    enabled: bool,
+}
+
 export component Menu inherits Rectangle {
+    in property <[MenuEntry]> entries;
+    in property <bool> enabled: true;
+    in-out property <int> current: 0;
+    callback chosen(int);
+    callback dismissed;
     border-radius: Theme.radius-card;
     background: Theme.raise;
+    opacity: root.enabled ? 1 : Theme.opacity-disabled;
+    public function take-focus() { keys.focus(); }
     VerticalLayout {
         padding: Theme.space-tight;
         spacing: Theme.space-adjacent;
-        @children
+        for entry[index] in root.entries : Rectangle {
+            height: 32px;
+            border-radius: Theme.radius-tile;
+            background: index == root.current && keys.has-focus ? Theme.raise2 : touch.has-hover ? Theme.raise2 : transparent;
+            border-width: index == root.current && keys.has-focus ? Theme.border-focus : Theme.border-none;
+            border-color: Theme.fg;
+            opacity: root.enabled && entry.enabled ? 1 : Theme.opacity-disabled;
+            accessible-role: button;
+            accessible-label: entry.text;
+            accessible-enabled: root.enabled && entry.enabled;
+            accessible-action-default => { if (root.enabled && entry.enabled) { root.current = index; root.chosen(index); } }
+            HorizontalLayout {
+                padding-left: Theme.space-wider;
+                padding-right: Theme.space-wider;
+                spacing: Theme.space-small;
+                alignment: center;
+                if entry.icon != "": Glyph { name: entry.icon; tint: Theme.fg; }
+                Words { text: entry.text; horizontal-stretch: 1; overflow: elide; color: root.enabled && entry.enabled ? Theme.fg : Theme.mute; }
+                if entry.end != "": Sub { text: entry.end; overflow: elide; }
+                if entry.key != "": Keycap { key: entry.key; }
+            }
+            touch := TouchArea {
+                enabled: root.enabled && entry.enabled;
+                mouse-cursor: pointer;
+                clicked => { root.current = index; root.chosen(index); }
+            }
+        }
+    }
+    keys := FocusScope {
+        x: 0; y: 0; width: 100%; height: 100%;
+        enabled: root.enabled && Navigation.layer == 0;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.UpArrow || event.text == Key.DownArrow) {
+                if (root.entries.length > 0) {
+                    root.current = event.text == Key.UpArrow
+                        ? (root.current > 0 ? root.current - 1 : root.entries.length - 1)
+                        : (root.current + 1 < root.entries.length ? root.current + 1 : 0);
+                }
+                return accept;
+            }
+            if (event.text == Key.Return || event.text == Key.Space) {
+                if (root.current >= 0 && root.current < root.entries.length && root.entries[root.current].enabled) {
+                    root.chosen(root.current);
+                }
+                return accept;
+            }
+            if (event.text == Key.Escape) { root.dismissed(); return accept; }
+            reject
+        }
     }
 }
 
-export component Tabs inherits HorizontalLayout {
+
+export component Tabs inherits Rectangle {
     in property <[string]> items;
     in property <bool> enabled: true;
     in-out property <int> current;
     callback changed(int);
-    spacing: Theme.space-tight;
-    for item[index] in root.items : Button {
-        text: item;
-        enabled: root.enabled;
-        primary: index == root.current;
-        clicked => {
-            if (root.current != index) {
-                root.current = index;
-                root.changed(index);
+    height: Theme.size-button;
+    opacity: root.enabled ? 1 : Theme.opacity-disabled;
+    public function take-focus() { keys.focus(); }
+    HorizontalLayout {
+        spacing: Theme.space-tight;
+        for item[index] in root.items : Rectangle {
+            horizontal-stretch: 1;
+            height: 100%;
+            border-radius: Theme.radius-control;
+            background: index == root.current ? Theme.accent : touch.has-hover && root.enabled ? Theme.button-hover : Theme.raise2;
+            border-width: index == root.current && keys.has-focus ? Theme.border-focus : Theme.border-none;
+            border-color: Theme.fg;
+            accessible-role: button;
+            accessible-label: item;
+            accessible-enabled: root.enabled;
+            touch := TouchArea {
+                enabled: root.enabled;
+                mouse-cursor: pointer;
+                clicked => { if (root.current != index) { root.current = index; root.changed(index); } }
             }
+            HorizontalLayout {
+                padding-left: Theme.space-wider;
+                padding-right: Theme.space-wider;
+                alignment: center;
+                Text {
+                    text: item;
+                    color: index == root.current ? Theme.on : Theme.fg;
+                    font-family: Theme.font;
+                    font-size: Theme.text-body;
+                    vertical-alignment: center;
+                    horizontal-alignment: center;
+                }
+            }
+        }
+    }
+    keys := FocusScope {
+        x: 0; y: 0; width: 100%; height: 100%;
+        enabled: root.enabled && Navigation.layer == 0;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.LeftArrow || event.text == Key.UpArrow) {
+                if (root.items.length > 0) {
+                    root.current = root.current > 0 ? root.current - 1 : root.items.length - 1;
+                    root.changed(root.current);
+                }
+                return accept;
+            }
+            if (event.text == Key.RightArrow || event.text == Key.DownArrow) {
+                if (root.items.length > 0) {
+                    root.current = root.current + 1 < root.items.length ? root.current + 1 : 0;
+                    root.changed(root.current);
+                }
+                return accept;
+            }
+            if (event.text == Key.Return || event.text == Key.Space) {
+                if (root.current >= 0 && root.current < root.items.length) { root.changed(root.current); }
+                return accept;
+            }
+            reject
+        }
+    }
+}
+
+
+export struct ListEntry {
+    text: string,
+    note: string,
+    icon: string,
+    end: string,
+    enabled: bool,
+}
+
+export component List inherits Rectangle {
+    in property <[ListEntry]> entries;
+    in property <bool> enabled: true;
+    in-out property <int> current: 0;
+    in-out property <int> selected: -1;
+    callback chosen(int);
+    public function take-focus() { keys.focus(); }
+    VerticalLayout {
+        spacing: Theme.space-adjacent;
+        for entry[index] in root.entries : ListLine {
+            text: entry.text;
+            note: entry.note;
+            icon: entry.icon;
+            end: entry.end;
+            enabled: root.enabled && entry.enabled;
+            selected: index == root.selected;
+            current: index == root.current;
+            focused: index == root.current && keys.has-focus;
+            managed: true;
+            clicked => { root.current = index; root.selected = index; root.chosen(index); }
+        }
+    }
+    keys := FocusScope {
+        x: 0; y: 0; width: 100%; height: 100%;
+        enabled: root.enabled && Navigation.layer == 0;
+        focus-on-click: false;
+        key-pressed(event) => {
+            if (event.text == Key.UpArrow || event.text == Key.DownArrow) {
+                if (root.entries.length > 0) {
+                    root.current = event.text == Key.UpArrow
+                        ? (root.current > 0 ? root.current - 1 : root.entries.length - 1)
+                        : (root.current + 1 < root.entries.length ? root.current + 1 : 0);
+                }
+                return accept;
+            }
+            if (event.text == Key.Return || event.text == Key.Space) {
+                if (root.current >= 0 && root.current < root.entries.length && root.entries[root.current].enabled) {
+                    root.selected = root.current;
+                    root.chosen(root.current);
+                }
+                return accept;
+            }
+            if (event.text == Key.Home) { root.current = 0; return accept; }
+            if (event.text == Key.End) { root.current = root.entries.length - 1; return accept; }
+            reject
         }
     }
 }
