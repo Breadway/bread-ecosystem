@@ -1,0 +1,28 @@
+// How long things take to change. Everything that moves asks here.
+export global Motion {
+    // 1 is the usual time, more is slower, and 0 is no motion at all.
+    in property <float> shell: 1;
+    // From breadbin's own config file, or less than 0 to do as the shell does.
+    in property <float> own: -1;
+    // Whether things go a little too far and come back.
+    in property <bool> shell-bounces;
+    in property <bool> own-bounces;
+    property <float> pace: own >= 0 ? own : shell;
+    out property <bool> bounces: own >= 0 ? own-bounces : shell-bounces;
+    out property <duration> fade: 120ms * pace;
+    out property <duration> move: 200ms * pace;
+    // For files that make room, or close a gap.
+    out property <duration> slide: 260ms * pace;
+    // For files that come in one after another.
+    out property <duration> enter: 320ms * pace;
+    // For what is new, which stays lit for a moment.
+    out property <duration> glow: 1100ms * pace;
+    out property <duration> shake: 420ms * pace;
+    out property <duration> turn: 450ms * pace;
+    out property <bool> moves: pace > 0;
+}
+
+// By itself, since Rust cannot be given an easing.
+export global Curve {
+    out property <easing> usual: Motion.bounces ? ease-out-back : ease-out;
+}

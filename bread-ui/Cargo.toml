@@ -1,0 +1,12 @@
+[package]
+name = "bread-ui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+description = "Shared Slint UI library for the Bread Ecosystem"
+repository = "https://github.com/Breadway/bread-ecosystem"
+links = "bread-ui"
+
+[dependencies]
+serde_json = { workspace = true }
