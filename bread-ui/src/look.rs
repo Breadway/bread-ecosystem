@@ -10,6 +10,7 @@ use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
+use std::time::Duration;
 use std::thread;
 
 /// How far text must stand out from what is behind it.
@@ -118,7 +119,7 @@ pub fn knead_path() -> Option<PathBuf> {
 }
 
 /// Connect to Knead and call `apply` with settings now and whenever they
-/// change. Returns false if Knead is not running.
+/// change. Reconnects when Knead restarts. Returns false if there is no socket.
 pub fn listen_knead<F>(mut apply: F) -> bool
 where
     F: FnMut(Value) + Send + 'static,
@@ -126,27 +127,26 @@ where
     let Some(path) = knead_path() else {
         return false;
     };
-    let Ok(mut stream) = UnixStream::connect(path) else {
-        return false;
-    };
-    if stream
-        .write_all(b"{\"request\":\"settings\"}\n{\"request\":\"subscribe\"}\n")
-        .is_err()
-    {
-        return false;
-    }
-    thread::spawn(move || {
-        for (n, line) in BufReader::new(stream).lines().enumerate() {
-            let Some(mut said) = line
-                .ok()
-                .and_then(|l| serde_json::from_str::<Value>(&l).ok())
-            else {
-                return;
-            };
-            if n == 0 || said["event"] == "settings" {
-                apply(said["data"].take());
+    thread::spawn(move || loop {
+        if let Ok(mut stream) = UnixStream::connect(&path) {
+            if stream
+                .write_all(b"{\"request\":\"settings\"}\n{\"request\":\"subscribe\"}\n")
+                .is_ok()
+            {
+                for (n, line) in BufReader::new(stream).lines().enumerate() {
+                    let Some(mut said) = line
+                        .ok()
+                        .and_then(|l| serde_json::from_str::<Value>(&l).ok())
+                    else {
+                        break;
+                    };
+                    if said["event"] == "settings" || n == 0 {
+                        apply(said["data"].take());
+                    }
+                }
             }
         }
+        thread::sleep(Duration::from_millis(500));
     });
     true
 }
@@ -310,15 +310,41 @@ macro_rules! apply_knead {
         $crate::set_floats!(theme, all; set_opacity_ring, set_icon_line);
         if let Some(v) = all["font"].as_str() { theme.set_font(slint::SharedString::from(v)); }
         if let Some(v) = all["mono"].as_str() { theme.set_mono(slint::SharedString::from(v)); }
-        if let Some(spring) = all.get("motion").filter(|m| m.is_object()) {
+        let spring = all
+            .get("spring")
+            .filter(|m| m.is_object())
+            .or_else(|| all.get("motion").filter(|m| m.is_object()));
+        let preset = all.get("motion").and_then(Value::as_str).unwrap_or("usual");
+        let (motion, fade, bouncy, pace, instant) = if let Some(spring) = spring {
             let stiffness = spring["stiffness"].as_f64().unwrap_or(420.0);
             let damping = spring["damping"].as_f64().unwrap_or(32.0);
             let instant = spring["instant"] == true || spring["instant"].as_bool().unwrap_or(false);
             let (motion, fade, bouncy) = $crate::look::timing(stiffness, damping, instant);
-            theme.set_motion(motion as i64);
-            theme.set_fade(fade as i64);
-            theme.set_bouncy(bouncy);
-        }
+            let pace = if instant {
+                0.0
+            } else {
+                match preset {
+                    "calm" => 1.6,
+                    "quick" => 0.6,
+                    _ => 1.0,
+                }
+            };
+            (motion, fade, bouncy, pace, instant)
+        } else {
+            let pace = match preset {
+                "none" | "instant" => 0.0,
+                "calm" => 1.6,
+                "quick" => 0.6,
+                _ => 1.0,
+            };
+            let motion = (250.0 * pace) as i64;
+            (motion, motion / 2, preset == "bouncy", pace, pace == 0.0)
+        };
+        let _ = instant;
+        theme.set_motion(motion as i64);
+        theme.set_fade(fade as i64);
+        theme.set_bouncy(bouncy);
+        theme.set_pace(pace as f32);
         let own = all["glyphs"].as_object().cloned().unwrap_or_default();
         let turn = if own.is_empty() { 0 } else { theme.get_glyphs().wrapping_add(1) };
         theme.set_glyphs(turn);
@@ -345,6 +371,9 @@ macro_rules! apply_wallpaper {
             theme.set_fg($crate::to_color!(fg));
             theme.set_mute($crate::to_color!(mute));
             theme.set_day($crate::look::is_light(bg));
+        }
+        if let Some(overlay) = $crate::look::colour(&all["colors"]["color7"]) {
+            theme.set_overlay($crate::to_color!(overlay));
         }
         if let Some(accent) = $crate::look::colour(&all["colors"]["color4"]) {
             theme.set_accent($crate::to_color!(accent));

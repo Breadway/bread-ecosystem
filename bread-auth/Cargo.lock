@@ -602,6 +602,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
+ "bread-ui",
  "futures-util",
  "hkdf",
  "libc",
@@ -616,6 +617,13 @@ dependencies = [
  "tracing-subscriber",
  "zbus 6.9.0",
  "zeroize",
+]
+
+[[package]]
+name = "bread-ui"
+version = "0.2.0"
+dependencies = [
+ "serde_json",
 ]
 
 [[package]]
