@@ -1,1 +1,1 @@
-# Intentionally empty: every app must pass the Bread UI Standard.
+# No allowlisted exceptions. Every Slint app must pass the checks.
