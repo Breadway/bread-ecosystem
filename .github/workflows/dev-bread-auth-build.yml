@@ -35,12 +35,17 @@ jobs:
 
       - name: Collect the files
         run: |
-          mkdir ../dist
+          mkdir ../dist ../symbols
+          cp target/release/bread-auth ../symbols/bread-auth
           cp target/release/bread-auth ../dist/bread-auth-x86_64
           strip ../dist/bread-auth-x86_64
           (cd ../dist && sha256sum bread-auth-x86_64 | cut -d' ' -f1 > bread-auth-x86_64.sha256)
           cp data/bread-auth.desktop LICENSE bakery.toml ../dist/
           cp ../THIRD_PARTY_NOTICES.txt ../dist/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bread-auth-dev-symbols
+          path: symbols/
       - uses: actions/upload-artifact@v4
         with:
           name: bread-auth-dev-binaries

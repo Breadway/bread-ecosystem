@@ -32,4 +32,4 @@ crossbeam-queue = "0.3"
 [profile.release]
 lto = "thin"
 codegen-units = 1
-strip = "symbols"
+debug = "line-tables-only"
