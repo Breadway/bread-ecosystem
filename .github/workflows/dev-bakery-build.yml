@@ -37,7 +37,8 @@ jobs:
       - name: stage artifacts
         run: |
           set -euo pipefail
-          mkdir -p dist
+          mkdir -p dist symbols
+          cp "target/release/bakery" "symbols/bakery"
           cp "target/release/bakery" "dist/bakery-x86_64"
           strip "dist/bakery-x86_64"
           sha256sum "dist/bakery-x86_64" | awk '{print $1}' > "dist/bakery-x86_64.sha256"
@@ -45,6 +46,10 @@ jobs:
           cp "LICENSE" dist/
           cp "THIRD_PARTY_NOTICES.txt" dist/
 
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bakery-dev-symbols
+          path: symbols/
       - uses: actions/upload-artifact@v4
         with:
           name: bakery-dev-binaries

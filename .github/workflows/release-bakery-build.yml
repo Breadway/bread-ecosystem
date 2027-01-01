@@ -38,6 +38,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p dist
+          cp "target/release/bakery" "dist/bakery.unstripped"
           cp "target/release/bakery" "dist/bakery-x86_64"
           strip "dist/bakery-x86_64"
           sha256sum "dist/bakery-x86_64" | awk '{print $1}' > "dist/bakery-x86_64.sha256"
@@ -69,4 +70,4 @@ jobs:
           set -euo pipefail
           gh release create "${GITHUB_REF_NAME}" \
             --title "bread-ecosystem ${GITHUB_REF_NAME}" --generate-notes 2>/dev/null || true
-          gh release upload "${GITHUB_REF_NAME}" dist/bakery-x86_64 dist/bakery-x86_64.sha256 dist/LICENSE dist/THIRD_PARTY_NOTICES.txt --clobber
+          gh release upload "${GITHUB_REF_NAME}" dist/bakery-x86_64 dist/bakery-x86_64.sha256 dist/bakery.unstripped dist/LICENSE dist/THIRD_PARTY_NOTICES.txt --clobber
