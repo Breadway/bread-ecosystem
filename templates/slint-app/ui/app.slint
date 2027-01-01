@@ -1,0 +1,16 @@
+import { Button, Theme, Words } from "@bread-ui/bread-ui.slint";
+
+export { Theme }
+
+export component AppWindow inherits Window {
+    title: "my-app";
+    width: 520px;
+    height: 420px;
+    background: Theme.bg;
+    VerticalLayout {
+        padding: Theme.space-section;
+        spacing: Theme.space-base;
+        Words { text: "my-app"; font-size: Theme.text-heading; }
+        Button { text: "Continue"; primary: true; clicked => { /* act */ } }
+    }
+}

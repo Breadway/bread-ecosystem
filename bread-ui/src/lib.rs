@@ -5,4 +5,6 @@
 //! code so apps do not each reimplement it.
 #![forbid(unsafe_code)]
 
+pub use serde_json;
+
 pub mod look;

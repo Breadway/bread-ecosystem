@@ -47,6 +47,9 @@ jobs:
       - name: lint git.breadway.dev dependency pins
         run: bash scripts/lint-pins.sh
 
+      - name: UI standard lint
+        run: bash scripts/check-ui-standard.sh bread-auth templates/slint-app
+
       - name: ci checkout helper regression
         run: bash scripts/test-ci-checkout.sh
 

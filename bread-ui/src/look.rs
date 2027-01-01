@@ -314,7 +314,7 @@ macro_rules! apply_knead {
             .get("spring")
             .filter(|m| m.is_object())
             .or_else(|| all.get("motion").filter(|m| m.is_object()));
-        let preset = all.get("motion").and_then(Value::as_str).unwrap_or("usual");
+        let preset = all.get("motion").and_then($crate::serde_json::Value::as_str).unwrap_or("usual");
         let (motion, fade, bouncy, pace, instant) = if let Some(spring) = spring {
             let stiffness = spring["stiffness"].as_f64().unwrap_or(420.0);
             let damping = spring["damping"].as_f64().unwrap_or(32.0);
@@ -340,7 +340,7 @@ macro_rules! apply_knead {
             let motion = (250.0 * pace) as i64;
             (motion, motion / 2, preset == "bouncy", pace, pace == 0.0)
         };
-        let _ = instant;
+        theme.set_reduced_motion(instant);
         theme.set_motion(motion as i64);
         theme.set_fade(fade as i64);
         theme.set_bouncy(bouncy);
@@ -349,7 +349,7 @@ macro_rules! apply_knead {
         let turn = if own.is_empty() { 0 } else { theme.get_glyphs().wrapping_add(1) };
         theme.set_glyphs(turn);
         theme.on_glyph(move |name, _turn| {
-            let drawing = own.get(name.as_str()).and_then(Value::as_str);
+            let drawing = own.get(name.as_str()).and_then($crate::serde_json::Value::as_str);
             slint::SharedString::from(drawing.unwrap_or_default())
         });
     }};
@@ -371,9 +371,6 @@ macro_rules! apply_wallpaper {
             theme.set_fg($crate::to_color!(fg));
             theme.set_mute($crate::to_color!(mute));
             theme.set_day($crate::look::is_light(bg));
-        }
-        if let Some(overlay) = $crate::look::colour(&all["colors"]["color7"]) {
-            theme.set_overlay($crate::to_color!(overlay));
         }
         if let Some(accent) = $crate::look::colour(&all["colors"]["color4"]) {
             theme.set_accent($crate::to_color!(accent));
@@ -419,6 +416,48 @@ macro_rules! follow {
             Some(timer)
         }
     }};
+}
+
+
+/// Generate the standard look module for an app whose window type is given.
+/// The callback receives the window after each theme application.
+#[macro_export]
+macro_rules! theme_app {
+    ($window:ty, $on_update:expr) => {
+        /// Use Knead's look when it is running.
+        pub fn from_knead(window: &$window, all: &$crate::serde_json::Value) {
+            use slint::ComponentHandle as _;
+            bread_ui::apply_knead!(window.global::<Theme>(), all);
+            #[allow(clippy::redundant_closure_call)]
+            ($on_update)(window);
+        }
+
+        /// Use the wallpaper palette when Knead is not running.
+        pub fn from_wallpaper(window: &$window, all: &$crate::serde_json::Value) {
+            use slint::ComponentHandle as _;
+            bread_ui::apply_wallpaper!(window.global::<Theme>(), all);
+            #[allow(clippy::redundant_closure_call)]
+            ($on_update)(window);
+        }
+
+        /// Follow Knead live, else the wallpaper palette.
+        pub fn follow(window: &$window) -> Option<slint::Timer> {
+            use slint::ComponentHandle as _;
+            let knead = window.as_weak();
+            let wallpaper = window.as_weak();
+            bread_ui::follow!(
+                move |all| {
+                    let window = knead.clone();
+                    let _ = window.upgrade_in_event_loop(move |window| from_knead(&window, &all));
+                },
+                move |all| {
+                    if let Some(window) = wallpaper.upgrade() {
+                        from_wallpaper(&window, &all);
+                    }
+                }
+            )
+        }
+    };
 }
 
 #[cfg(test)]

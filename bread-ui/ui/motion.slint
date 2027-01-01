@@ -14,8 +14,8 @@ export global Motion {
     property <float> pace: Theme.reduced-motion ? 0 : base-pace * Theme.pace;
     out property <bool> bounces: Theme.bouncy || (own >= 0 ? own-bounces : shell-bounces);
     out property <bool> moves: pace > 0;
-    out property <duration> fade: 120ms * pace;
-    out property <duration> move: 200ms * pace;
+    out property <duration> fade: 125ms * pace;
+    out property <duration> move: 250ms * pace;
     // For files that make room, or close a gap.
     out property <duration> slide: 260ms * pace;
     // For files that come in one after another.

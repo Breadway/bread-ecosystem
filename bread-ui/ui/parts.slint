@@ -72,7 +72,7 @@ export component Glyph inherits Rectangle {
     height: size;
     // A picture that is made later takes the place of the drawing softly.
     property <float> seen: picture.width > 0 ? 1 : 0;
-    animate seen { duration: Theme.fade; easing: ease-out; }
+    animate seen { duration: Motion.fade; easing: ease-out; }
     if root.seen > 0: Image {
         opacity: root.seen;
         source: root.picture;
@@ -140,6 +140,7 @@ export component Press inherits TouchArea {
     mouse-cursor: pointer;
     accessible-role: button;
     accessible-label: label;
+    accessible-enabled: self.enabled;
     accessible-action-default => { if target.enabled { self.clicked(); } }
     public function take-focus() { target.focus(); }
     target := FocusScope {
@@ -319,7 +320,7 @@ export component IconButton inherits Rectangle {
     border-radius: Theme.radius-control;
     opacity: root.enabled ? 1 : Theme.opacity-disabled;
     background: (root.on && !root.bare) || (touch.has-hover && root.enabled) ? Theme.raise2 : Theme.raise.with-alpha(0%);
-    animate background { duration: Theme.fade; }
+    animate background { duration: Motion.fade; }
     accessible-role: button;
     accessible-label: root.label;
     accessible-enabled: root.enabled;
@@ -332,9 +333,9 @@ export component IconButton inherits Rectangle {
         x: (parent.width - self.width) / 2 + (touch.pressed ? root.nudge : 0px);
         y: (parent.height - self.height) / 2;
         transform-scale: touch.pressed ? 0.8 : touch.has-hover && root.enabled ? 1.15 : 1;
-        animate x { duration: Theme.motion; easing: Curve.usual; }
-        animate tint, transform-scale { duration: Theme.fade; easing: ease-out; }
-        animate transform-rotation { duration: Theme.motion * 2; easing: ease-out-quint; }
+        animate x { duration: Motion.move; easing: Curve.usual; }
+        animate tint, transform-scale { duration: Motion.fade; easing: ease-out; }
+        animate transform-rotation { duration: Motion.move * 2; easing: ease-out-quint; }
     }
     Ring {
         shown: keys.has-focus && root.enabled;
@@ -374,6 +375,7 @@ export component Switch inherits Rectangle {
     callback toggled(on: bool);
     callback clicked;
     function flip() {
+        if (!root.enabled) { return; }
         if (root.self-toggle) { root.on = !root.on; }
         root.toggled(root.on);
         root.clicked();
@@ -383,7 +385,7 @@ export component Switch inherits Rectangle {
     border-radius: Theme.radius-row;
     background: root.on ? Theme.accent : Theme.raise2;
     opacity: root.enabled ? 1 : Theme.opacity-disabled;
-    animate background { duration: Theme.fade; }
+    animate background { duration: Motion.fade; }
     accessible-role: switch;
     accessible-label: root.label;
     accessible-enabled: root.enabled;
@@ -397,14 +399,15 @@ export component Switch inherits Rectangle {
         height: 18px;
         border-radius: Theme.radius-chip;
         background: root.on ? Theme.on : Theme.fg;
-        animate x { duration: Theme.motion; easing: Theme.bouncy ? ease-out-back : ease-out-quint; }
+        animate x { duration: Motion.move; easing: Theme.bouncy ? ease-out-back : ease-out-quint; }
     }
-    Ring { shown: keys.has-focus; corner: Theme.radius-row; around-width: 42px; around-height: 24px; }
+    Ring { shown: keys.has-focus && root.enabled; corner: Theme.radius-row; around-width: 42px; around-height: 24px; }
     keys := FocusScope {
         width: 0;
+        enabled: root.enabled;
         focus-on-click: false;
         key-pressed(event) => {
-            if (event.text == " ") {
+            if (root.enabled && event.text == " ") {
                 root.flip();
                 return accept;
             }
@@ -412,6 +415,7 @@ export component Switch inherits Rectangle {
         }
     }
     touch := TouchArea {
+        enabled: root.enabled;
         mouse-cursor: pointer;
         clicked => { root.flip(); }
     }
@@ -423,17 +427,21 @@ export component Toggle inherits Rectangle {
     in property <string> note;
     in property <bool> title;
     in property <bool> self-toggle: true;
+    in property <bool> enabled: true;
     in-out property <bool> on;
     callback clicked;
     callback flipped(bool);
     function flip() {
+        if (!root.enabled) { return; }
         if (root.self-toggle) { root.on = !root.on; }
         root.flipped(root.on);
         root.clicked();
     }
     min-height: max(38px, line.min-height);
+    opacity: root.enabled ? 1 : Theme.opacity-disabled;
     accessible-role: switch;
     accessible-label: root.text != "" ? root.text : root.label;
+    accessible-enabled: root.enabled;
     accessible-checkable: true;
     accessible-checked: root.on;
     accessible-action-default => { root.flip(); }
@@ -456,7 +464,7 @@ export component Toggle inherits Rectangle {
                 height: 24px;
                 border-radius: Theme.radius-row;
                 background: root.on ? Theme.accent : Theme.raise2;
-                animate background { duration: Theme.fade; }
+                animate background { duration: Motion.fade; }
                 Rectangle {
                     x: root.on ? 21px : 3px;
                     y: 3px;
@@ -464,21 +472,23 @@ export component Toggle inherits Rectangle {
                     height: 18px;
                     border-radius: Theme.radius-chip;
                     background: root.on ? Theme.on : Theme.fg;
-                    animate x { duration: Theme.motion; easing: Theme.bouncy ? ease-out-back : ease-out-quint; }
+                    animate x { duration: Motion.move; easing: Theme.bouncy ? ease-out-back : ease-out-quint; }
                 }
-                Ring { shown: keys.has-focus; corner: Theme.radius-row; around-width: 42px; around-height: 24px; }
+                Ring { shown: keys.has-focus && root.enabled; corner: Theme.radius-row; around-width: 42px; around-height: 24px; }
             }
         }
     }
     TouchArea {
+        enabled: root.enabled;
         mouse-cursor: pointer;
         clicked => { root.flip(); }
     }
     keys := FocusScope {
         width: 0;
+        enabled: root.enabled;
         focus-on-click: false;
         key-pressed(event) => {
-            if (event.text == " " || event.text == Key.Return) {
+            if (root.enabled && (event.text == " " || event.text == Key.Return)) {
                 root.flip();
                 return accept;
             }
@@ -512,7 +522,7 @@ export component Field inherits Rectangle {
     background: Theme.raise;
     border-width: input.has-focus ? Theme.border-thin : Theme.border-none;
     border-color: Theme.accent;
-    animate border-color { duration: Theme.motion; }
+    animate border-color { duration: Motion.move; }
     clip: true;
     input := TextInput {
         enabled: !root.still;
@@ -783,6 +793,7 @@ export component Keys inherits FocusScope {
     property <length> out: inside ? 0px : Theme.border-focus + Theme.space-adjacent;
     focus-on-click: false;
     key-pressed(event) => {
+        if (!self.enabled) { return reject; }
         if (event.text == " " || event.text == Key.Return) {
             // A key that is held down presses once.
             if (!event.repeat) { root.pressed(); }
@@ -887,6 +898,7 @@ export component Tile inherits Rectangle {
 }
 
 export component Slide inherits Rectangle {
+    in property <bool> enabled: true;
     in property <string> text;
     in property <string> icon;
     in property <string> unit: "%";
@@ -899,9 +911,14 @@ export component Slide inherits Rectangle {
     border-radius: Theme.radius-card;
     background: Theme.raise;
     clip: true;
+    opacity: root.enabled ? 1 : Theme.opacity-disabled;
     accessible-role: slider;
     accessible-label: text;
+    accessible-enabled: root.enabled;
     accessible-value: round(shown);
+    accessible-value-minimum: 0;
+    accessible-value-maximum: root.maximum;
+    accessible-value-step: 5;
     Rectangle {
         x: 0;
         width: parent.width * clamp(root.shown / root.maximum, 0, 1);
@@ -917,6 +934,7 @@ export component Slide inherits Rectangle {
         Words { text: round(root.shown) + root.unit; }
     }
     area := TouchArea {
+        enabled: root.enabled;
         mouse-cursor: ew-resize;
         function follow() {
             root.held = clamp(self.mouse-x / self.width, 0, 1) * root.maximum;
@@ -928,6 +946,7 @@ export component Slide inherits Rectangle {
         moved => { self.follow(); }
     }
     Keys {
+        enabled: root.enabled;
         inside: true;
         corner: root.border-radius;
         turns: true;
@@ -1224,11 +1243,13 @@ export component Menu inherits Rectangle {
 
 export component Tabs inherits HorizontalLayout {
     in property <[string]> items;
+    in property <bool> enabled: true;
     in-out property <int> current;
     callback changed(int);
     spacing: Theme.space-tight;
     for item[index] in root.items : Button {
         text: item;
+        enabled: root.enabled;
         primary: index == root.current;
         clicked => {
             if (root.current != index) {
