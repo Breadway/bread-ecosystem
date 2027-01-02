@@ -5,10 +5,14 @@ from __future__ import annotations
 import importlib.util
 import json
 import os
+import shutil
 import subprocess
 import tempfile
+import threading
 import unittest
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlparse
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPT = ROOT / "scripts" / "github_publish.py"
@@ -210,6 +214,88 @@ class PublisherTests(unittest.TestCase):
         for bad in ("../x", "a/b", "1.2.3;rm", ""):
             with self.assertRaises(ValueError):
                 publisher.safe_version(bad)
+
+    def test_publish_dl_encodes_plus_in_version_query(self):
+        requests = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def log_message(self, fmt, *args):
+                pass
+
+            def _send(self, body: bytes):
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def do_GET(self):  # noqa: N802
+                self._send(b'{"packages": {}}')
+
+            def do_POST(self):  # noqa: N802
+                length = int(self.headers.get("Content-Length", "0"))
+                self.rfile.read(length)
+                requests.append((self.path, self.headers.get("X-Breadway-Signature")))
+                self._send(b'{"status": "PASS"}')
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                scripts = root / "scripts"
+                scripts.mkdir()
+                shutil.copy2(ROOT / "scripts" / "publish-dl.sh", scripts / "publish-dl.sh")
+                gen = scripts / "gen-index.sh"
+                gen.write_text(
+                    "#!/usr/bin/env bash\n"
+                    "set -euo pipefail\n"
+                    "if [ \"${TRACK}\" = stable ]; then root=\"${DL_DIR}\"; else root=\"${DL_DIR}/${TRACK}\"; fi\n"
+                    "version=\"$(basename \"$(readlink \"${root}/demo/latest\")\")\"\n"
+                    "printf '{\\\"packages\\\":{\\\"demo\\\":{\\\"version\\\":\\\"%s\\\"}}}\\n' \"${version}\" > \"${root}/index.json\"\n"
+                    "echo sig > \"${root}/index.json.minisig\"\n",
+                    encoding="utf-8",
+                )
+                gen.chmod(0o755)
+                stage = root / "stage"
+                stage.mkdir()
+                (stage / "bakery.toml").write_text('name = "demo"\n')
+                (stage / "demo-x86_64").write_bytes(b"bin")
+                env = dict(
+                    os.environ,
+                    DL_BASE=f"http://127.0.0.1:{server.server_port}",
+                    DL_SYNC_HMAC_KEY="test-hmac",
+                    MINISIGN_SEC_KEY=str(root / "unused-key"),
+                )
+                version = "1.2.3-dev.20260102030405+abc1234"
+                result = subprocess.run(
+                    [
+                        "bash",
+                        str(scripts / "publish-dl.sh"),
+                        "--package",
+                        "demo",
+                        "--version",
+                        version,
+                        "--track",
+                        "dev",
+                        "--stage-dir",
+                        str(stage),
+                    ],
+                    capture_output=True,
+                    text=True,
+                    env=env,
+                )
+                self.assertEqual(result.returncode, 0, result.stderr)
+        finally:
+            server.shutdown()
+            server.server_close()
+        self.assertEqual(len(requests), 1)
+        path, signature = requests[0]
+        parsed = urlparse(path)
+        self.assertEqual(parse_qs(parsed.query)["version"], ["1.2.3-dev.20260102030405+abc1234"])
+        self.assertIn("version=1.2.3-dev.20260102030405%2Babc1234", parsed.query)
+        self.assertTrue(signature and signature.startswith("t="))
 
 
 if __name__ == "__main__":

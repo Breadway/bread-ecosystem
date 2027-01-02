@@ -85,7 +85,7 @@ sign_and_post() {
         "${PACKAGE}/${VERSION}"
     local ts query body_sha signature code
     ts="$(date +%s)"
-    query="track=${TRACK}&package=${PACKAGE}&version=${VERSION}"
+    query="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.urlencode({"track": sys.argv[1], "package": sys.argv[2], "version": sys.argv[3]}))' "${TRACK}" "${PACKAGE}" "${VERSION}")"
     body_sha="$(sha256sum "${PAYLOAD}" | awk '{print $1}')"
     signature="$(TS="${ts}" QUERY="${query}" BODY_SHA="${body_sha}" \
         DL_SYNC_HMAC_KEY="${DL_SYNC_HMAC_KEY}" python3 - <<'PY'
