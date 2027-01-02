@@ -1,7 +1,7 @@
 {
  "entries": [
   {
-   "artifact": "breadboard-staging",
+   "artifact": "breadboard-dev-binaries",
    "group": "breadboard",
    "products": [
     "breadboard-cli",
@@ -13,7 +13,7 @@
    "workflow": "dev-release-build.yml"
   },
   {
-   "artifact": "breadboard-staging",
+   "artifact": "breadboard-binaries",
    "group": "breadboard",
    "products": [
     "breadboard-cli",
@@ -61,7 +61,7 @@
    ],
    "symbols_artifact": "bakery-dev-symbols",
    "track": "dev",
-   "workflow": "dev-bakery-build.yml"
+   "workflow": "dev-release-bakery.yml"
   },
   {
    "artifact": "bakery-binaries",
@@ -72,7 +72,7 @@
    ],
    "symbols_artifact": "bakery-symbols",
    "track": "beta",
-   "workflow": "rc-bakery-build.yml"
+   "workflow": "rc-release-bakery.yml"
   },
   {
    "asset_prefixes": [
@@ -98,7 +98,7 @@
     "bread-theme-x86_64"
    ],
    "track": "dev",
-   "workflow": "dev-bread-theme-build.yml"
+   "workflow": "dev-release-bread-theme.yml"
   },
   {
    "artifact": "bread-theme-binaries",
@@ -108,7 +108,7 @@
     "bread-theme-x86_64"
    ],
    "track": "beta",
-   "workflow": "rc-bread-theme-build.yml"
+   "workflow": "rc-release-bread-theme.yml"
   },
   {
    "asset_prefixes": [
@@ -131,7 +131,7 @@
    "repo": "Breadway/bread-ecosystem",
    "symbols_artifact": "bread-auth-dev-symbols",
    "track": "dev",
-   "workflow": "dev-bread-auth-build.yml"
+   "workflow": "dev-release-bread-auth.yml"
   },
   {
    "artifact": "bread-auth-binaries",
@@ -139,7 +139,7 @@
    "repo": "Breadway/bread-ecosystem",
    "symbols_artifact": "bread-auth-symbols",
    "track": "beta",
-   "workflow": "rc-bread-auth-build.yml"
+   "workflow": "rc-release-bread-auth.yml"
   },
   {
    "artifact": "breadpad-dev-binaries",
@@ -363,7 +363,7 @@
    "pkg": "breadcast",
    "repo": "Breadway/breadcast",
    "track": "beta",
-   "workflow": "beta-release-build.yml"
+   "workflow": "rc-release-build.yml"
   },
   {
    "artifact": "breadram-binaries",
@@ -476,7 +476,7 @@
    "promotion": false,
    "repo": "Breadway/bread-ecosystem",
    "track": "dev",
-   "workflow": "dev-mcps-build.yml"
+   "workflow": "dev-release-mcps.yml"
   },
   {
    "artifact": "breadbin-dev-binaries",
@@ -638,6 +638,61 @@
    "pkg": "breadview",
    "repo": "Breadway/breadview",
    "symbols": true,
+   "track": "stable"
+  },
+  {
+   "asset_prefixes": [
+    "bread-auth-",
+    "bread-auth.unstripped"
+   ],
+   "pkg": "bread-auth",
+   "repo": "Breadway/bread-ecosystem",
+   "repo_files": {
+    "LICENSE": "bread-auth/LICENSE",
+    "bakery.toml": "bread-auth/bakery.toml",
+    "bread-auth.desktop": "bread-auth/data/bread-auth.desktop"
+   },
+   "symbols": true,
+   "track": "stable"
+  },
+  {
+   "artifact": "crustd-binaries",
+   "pkg": "crustd",
+   "repo": "Breadway/crustd",
+   "track": "beta",
+   "workflow": "rc-release-build.yml"
+  },
+  {
+   "artifact": "breadweb-binaries",
+   "pkg": "breadweb",
+   "repo": "Breadway/breadweb",
+   "symbols_artifact": "breadweb-symbols",
+   "track": "beta",
+   "workflow": "rc-release-build.yml"
+  },
+  {
+   "pkg": "breadweb",
+   "repo": "Breadway/breadweb",
+   "symbols": true,
+   "track": "stable"
+  },
+  {
+   "artifact": "breaddive-dev-binaries",
+   "pkg": "breaddive",
+   "repo": "Breadway/breaddive",
+   "track": "dev",
+   "workflow": "dev-release-build.yml"
+  },
+  {
+   "artifact": "breaddive-binaries",
+   "pkg": "breaddive",
+   "repo": "Breadway/breaddive",
+   "track": "beta",
+   "workflow": "rc-release-build.yml"
+  },
+  {
+   "pkg": "breaddive",
+   "repo": "Breadway/breaddive",
    "track": "stable"
   }
  ]

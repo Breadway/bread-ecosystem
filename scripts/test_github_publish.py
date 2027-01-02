@@ -2,6 +2,7 @@
 """Tests for github_publish.py."""
 from __future__ import annotations
 
+import base64
 import importlib.util
 import io
 import json
@@ -24,6 +25,42 @@ spec.loader.exec_module(publisher)
 
 
 class PublisherTests(unittest.TestCase):
+    def test_repo_files_override_existing_assets_from_tag(self):
+        old_gh_get = publisher.gh_get
+        seen = []
+
+        def fake_gh_get(path, token):
+            seen.append((path, token))
+            return {"content": base64.b64encode(path.encode()).decode()}
+
+        publisher.gh_get = fake_gh_get
+        try:
+            with tempfile.TemporaryDirectory() as tmp:
+                stage = Path(tmp)
+                (stage / "bakery.toml").write_text("from-asset")
+                (stage / "LICENSE").write_text("from-asset")
+                publisher.fetch_repo_files(
+                    "Breadway/bread-ecosystem",
+                    "v0.8.3",
+                    stage,
+                    {
+                        "bakery.toml": "bread-auth/bakery.toml",
+                        "LICENSE": "bread-auth/LICENSE",
+                    },
+                    "token",
+                )
+                self.assertEqual(
+                    (stage / "bakery.toml").read_text(),
+                    "/repos/Breadway/bread-ecosystem/contents/bread-auth/bakery.toml?ref=v0.8.3",
+                )
+                self.assertEqual(
+                    (stage / "LICENSE").read_text(),
+                    "/repos/Breadway/bread-ecosystem/contents/bread-auth/LICENSE?ref=v0.8.3",
+                )
+        finally:
+            publisher.gh_get = old_gh_get
+        self.assertEqual(len(seen), 2)
+
     def test_release_tags_are_per_package_for_beta_and_dev(self):
         self.assertEqual(
             publisher.release_tag_for("breadpad", "dev", "0.8.0-dev.20260102030405+abc1234"),
@@ -244,7 +281,7 @@ class PublisherTests(unittest.TestCase):
     def test_config_has_expected_entries(self):
         config = json.loads((ROOT / "scripts" / "publish-config.json").read_text())
         entries = config["entries"]
-        self.assertEqual(len(entries), 80)
+        self.assertEqual(len(entries), 87)
         tracks = {entry["track"] for entry in entries}
         self.assertEqual(tracks, {"stable", "beta", "dev"})
         for entry in entries:
