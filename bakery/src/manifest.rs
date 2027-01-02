@@ -6,27 +6,44 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 const DEFAULT_BASE_URL: &str = "https://dl.breadway.dev";
+const GITHUB_INDEX_BASE_URL: &str = "https://breadway.github.io/bread-ecosystem";
 const CACHE_MAX_AGE: Duration = Duration::from_secs(24 * 3600);
 
-/// The `https://dl.breadway.dev` base can be overridden for local/staging
-/// testing (e.g. serving a fake index from `python3 -m http.server`) without
+/// Build the ordered index source URLs for `track`. An explicit
+/// `BAKERY_INDEX_BASE_URL` overrides every track for local/staging testing
+/// (e.g. serving a fake index from `python3 -m http.server`) without
 /// rebuilding bakery, same pattern as `main.rs`'s `BAKERY_BIN_DIR` override.
-fn base_url() -> String {
-    std::env::var("BAKERY_INDEX_BASE_URL").unwrap_or_else(|_| DEFAULT_BASE_URL.to_string())
-}
-
-/// Index URL for `track`. `Stable` keeps the exact pre-track path
-/// (`{base}/index.json`) so existing infra and warm caches are unaffected;
-/// `Beta`/`Dev` live under a track-prefixed subpath.
-fn primary_url(track: Track) -> String {
-    match track {
-        Track::Stable => format!("{}/index.json", base_url()),
-        Track::Beta | Track::Dev => format!("{}/{}/index.json", base_url(), track.as_str()),
+/// Without the override, every track prefers its signed index on GitHub Pages
+/// and falls back to the matching dl.breadway.dev index for old and unmigrated
+/// packages.
+fn index_urls_with(track: Track, base_override: Option<&str>) -> Vec<String> {
+    if let Some(base) = base_override {
+        return vec![match track {
+            Track::Stable => format!("{base}/index.json"),
+            Track::Beta | Track::Dev => format!("{base}/{}/index.json", track.as_str()),
+        }];
     }
+    let github_path = match track {
+        Track::Stable => "index.json".to_string(),
+        Track::Beta | Track::Dev => format!("{}/index.json", track.as_str()),
+    };
+    let dl_path = match track {
+        Track::Stable => "index.json".to_string(),
+        Track::Beta | Track::Dev => format!("{}/index.json", track.as_str()),
+    };
+    vec![
+        format!("{GITHUB_INDEX_BASE_URL}/{github_path}"),
+        format!("{DEFAULT_BASE_URL}/{dl_path}"),
+    ]
 }
 
-fn sig_url(track: Track) -> String {
-    format!("{}.minisig", primary_url(track))
+fn index_urls(track: Track) -> Vec<String> {
+    let override_base = std::env::var("BAKERY_INDEX_BASE_URL").ok();
+    index_urls_with(track, override_base.as_deref())
+}
+
+fn sig_url(index_url: &str) -> String {
+    format!("{index_url}.minisig")
 }
 
 /// The bakery index-signing public key.
@@ -227,24 +244,62 @@ fn cache_is_fresh(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
-fn fetch_and_cache(cache_path: &Path, sig_cache_path: &Path, track: Track) -> Result<Index> {
-    let bytes = fetch_bytes(&primary_url(track)).with_context(|| {
-        format!(
-            "fetching {track} index: has a {track} build been published yet? \
-             run 'bakery track set stable' to switch back"
-        )
-    })?;
-    let sig_text = fetch_text(&sig_url(track)).context(
+fn fetch_verified_index(index_url: &str) -> Result<(Vec<u8>, String, Index)> {
+    let bytes = fetch_bytes(index_url)?;
+    let sig_text = fetch_text(&sig_url(index_url)).context(
         "fetching index.json.minisig: the index must be signed before it can be trusted",
     )?;
     verify_index_signature(&bytes, &sig_text)
-        .with_context(|| format!("freshly fetched {track} index failed signature verification"))?;
+        .context("freshly fetched index failed signature verification")?;
+    let index = serde_json::from_slice(&bytes).context("parsing index.json")?;
+    Ok((bytes, sig_text, index))
+}
 
-    bread_utils::atomic::write_atomic_bytes(cache_path, &bytes, None)
-        .with_context(|| format!("writing cached {track} index"))?;
-    bread_utils::atomic::write_atomic_bytes(sig_cache_path, sig_text.as_bytes(), None)
-        .with_context(|| format!("writing cached {track} index signature"))?;
-    serde_json::from_slice(&bytes).context("parsing index.json")
+fn fetch_index_from_sources<F>(
+    urls: &[String],
+    mut fetch: F,
+) -> std::result::Result<(Vec<u8>, String, Index), String>
+where
+    F: FnMut(&str) -> Result<(Vec<u8>, String, Index)>,
+{
+    let mut failures = Vec::new();
+    for url in urls {
+        match fetch(url) {
+            Ok(result) => return Ok(result),
+            Err(err) => {
+                if urls.len() > 1 {
+                    eprintln!(
+                        "  warning: could not use index source {url} ({err:#}), trying the next source"
+                    );
+                }
+                failures.push(format!("{url}: {err:#}"));
+            }
+        }
+    }
+    Err(failures.join("; "))
+}
+
+fn fetch_and_cache(cache_path: &Path, sig_cache_path: &Path, track: Track) -> Result<Index> {
+    let urls = index_urls(track);
+    match fetch_index_from_sources(&urls, fetch_verified_index) {
+        Ok((bytes, sig_text, index)) => {
+            bread_utils::atomic::write_atomic_bytes(cache_path, &bytes, None)
+                .with_context(|| format!("writing cached {track} index"))?;
+            bread_utils::atomic::write_atomic_bytes(sig_cache_path, sig_text.as_bytes(), None)
+                .with_context(|| format!("writing cached {track} index signature"))?;
+            Ok(index)
+        }
+        Err(detail) => {
+            if track == Track::Stable {
+                bail!("fetching stable index failed from all sources ({detail})")
+            } else {
+                bail!(
+                    "fetching {track} index: has a {track} build been published yet? \
+                     run 'bakery track set stable' to switch back ({detail})"
+                )
+            }
+        }
+    }
 }
 
 fn sig_cache_path(cache_path: &Path) -> PathBuf {
@@ -500,6 +555,38 @@ znmVfINB4jFDR2a4wuY8rOKlUBeSDOFjMkHYDXV3vxvAjK+r4V12ae9ZRQkfVtQ1YIEmFXbnJfbxywg+
     }
 
     #[test]
+    fn stable_sources_fall_back_when_primary_fails() {
+        let urls = index_urls_with(Track::Stable, None);
+        let payload = br#"{"version":"1","packages":{}}"#;
+        let mut calls = Vec::new();
+        let result = fetch_index_from_sources(&urls, |url| {
+            calls.push(url.to_string());
+            if url.contains("github.io") {
+                anyhow::bail!("HTTP 404");
+            }
+            let index: Index = serde_json::from_slice(payload).unwrap();
+            Ok((payload.to_vec(), "signature".to_string(), index))
+        });
+        let (_, _, index) = result.expect("dl fallback must succeed");
+        assert!(index.packages.is_empty());
+        assert_eq!(calls.len(), 2);
+        assert!(calls[0].contains("breadway.github.io"));
+        assert!(calls[1].contains("dl.breadway.dev"));
+    }
+
+    #[test]
+    fn index_sources_report_all_failures() {
+        let urls = index_urls_with(Track::Stable, None);
+        let error = fetch_index_from_sources(&urls, |url| -> Result<(Vec<u8>, String, Index)> {
+            anyhow::bail!("failed source {url}")
+        })
+        .unwrap_err();
+        assert!(error.contains("breadway.github.io"));
+        assert!(error.contains("dl.breadway.dev"));
+        assert!(error.contains("failed source"));
+    }
+
+    #[test]
     fn beta_and_dev_cache_paths_are_distinct_siblings() {
         let stable = cache_path(Track::Stable);
         let beta = cache_path(Track::Beta);
@@ -512,22 +599,39 @@ znmVfINB4jFDR2a4wuY8rOKlUBeSDOFjMkHYDXV3vxvAjK+r4V12ae9ZRQkfVtQ1YIEmFXbnJfbxywg+
     }
 
     #[test]
-    fn stable_url_has_no_track_prefix() {
+    fn stable_index_prefers_github_pages_and_keeps_dl_fallback() {
         assert_eq!(
-            primary_url(Track::Stable),
-            format!("{}/index.json", base_url())
+            index_urls_with(Track::Stable, None),
+            vec![
+                format!("{GITHUB_INDEX_BASE_URL}/index.json"),
+                format!("{DEFAULT_BASE_URL}/index.json"),
+            ]
         );
     }
 
     #[test]
-    fn beta_and_dev_urls_are_track_prefixed() {
+    fn stable_index_override_uses_only_the_override() {
         assert_eq!(
-            primary_url(Track::Beta),
-            format!("{}/beta/index.json", base_url())
+            index_urls_with(Track::Stable, Some("http://127.0.0.1:8000")),
+            vec!["http://127.0.0.1:8000/index.json".to_string()]
+        );
+    }
+
+    #[test]
+    fn beta_and_dev_prefer_github_pages_and_keep_dl_fallback() {
+        assert_eq!(
+            index_urls_with(Track::Beta, None),
+            vec![
+                format!("{GITHUB_INDEX_BASE_URL}/beta/index.json"),
+                format!("{DEFAULT_BASE_URL}/beta/index.json"),
+            ]
         );
         assert_eq!(
-            primary_url(Track::Dev),
-            format!("{}/dev/index.json", base_url())
+            index_urls_with(Track::Dev, None),
+            vec![
+                format!("{GITHUB_INDEX_BASE_URL}/dev/index.json"),
+                format!("{DEFAULT_BASE_URL}/dev/index.json"),
+            ]
         );
     }
 

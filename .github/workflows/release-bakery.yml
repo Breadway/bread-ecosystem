@@ -1,0 +1,22 @@
+name: release build
+
+on:
+  push:
+    tags: ['v*', '!v*-rc.*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version for a manual run (X.Y.Z)"
+        default: ""
+
+permissions:
+  contents: write
+  packages: read
+
+jobs:
+  release:
+    uses: Breadway/ci/.github/workflows/release.yml@v5
+    with:
+      track: stable
+      version: ${{ inputs.version }}
+      package: bakery

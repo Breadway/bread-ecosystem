@@ -65,16 +65,46 @@ There is no per-track branch anymore: every bakery-channel repo has exactly
 one long-lived branch, `main`. Tracks are driven entirely by *what you push*,
 not *which branch you push to*:
 
-| Track  | Index URL | Artifact root | Trigger |
-|---|---|---|---|
-| stable | `dl.breadway.dev/index.json` | `/srv/breadway-dl/<pkg>/<ver>/` | push tag `vX.Y.Z`, only once the beta gate passes |
-| beta | `dl.breadway.dev/beta/index.json` | `/srv/breadway-dl/beta/<pkg>/<ver>/` | push tag `vX.Y.Z-rc.N` (mandatory stage) |
-| dev | `dl.breadway.dev/dev/index.json` | `/srv/breadway-dl/dev/<pkg>/<ver>/` | push to branch `main` |
+| Track  | Index URL | GitHub Release assets | dl mirror | Trigger |
+|---|---|---|---|---|
+| stable | `breadway.github.io/bread-ecosystem/index.json` with fallback `dl.breadway.dev/index.json` | `vX.Y.Z` release assets, including `.minisig` for signed binaries | `/srv/breadway-dl/<pkg>/<ver>/` | push tag `vX.Y.Z`, only once the beta gate passes |
+| beta | `breadway.github.io/bread-ecosystem/beta/index.json` with fallback `dl.breadway.dev/beta/index.json` | per-package prerelease tag `<pkg>-beta-<ver>` | `/srv/breadway-dl/beta/<pkg>/<ver>/` | push tag `vX.Y.Z-rc.N` (mandatory stage) |
+| dev | `breadway.github.io/bread-ecosystem/dev/index.json` with fallback `dl.breadway.dev/dev/index.json` | per-package prerelease tag `<pkg>-dev-<ver>` | `/srv/breadway-dl/dev/<pkg>/<ver>/` | push to branch `main` |
 
 `scripts/gen-index.sh` takes a `TRACK` env var (default `stable`) to select
-which subtree it reads/writes; this didn't need to change. Dev/beta builds
-skip the GitHub Release upload step entirely (no release-per-commit spam);
-`dl.breadway.dev` is their only distribution point.
+which subtree it reads/writes. The central GitHub publisher in
+`bread-ecosystem/.github/workflows/publish.yml` polls successful dev and rc
+workflows and new stable releases, signs binaries with the bakery key, creates
+the per-package beta/dev GitHub Releases, uploads debug symbols, and mirrors
+the signed track indexes and artifacts to `dl.breadway.dev` through
+`scripts/publish-dl.sh`. The Hestia publisher service is retired.
+
+### GitHub-hosted publishing and indexes
+
+`.github/workflows/stable-index.yml` runs every 15 minutes (and on manual
+dispatch). For stable, beta and dev it starts from the signed dl track index,
+replaces a package entry when its latest complete track GitHub Release contains
+`bakery.toml`, every binary and sha256 sidecar, and every declared service
+unit, config example, licence, desktop file and data archive, and verifies the
+base signature with the pinned bakery key. Binary sidecars must match the
+sha256 digest that GitHub reports for the release asset; declared files are
+downloaded and hashed locally. Migrated binary URLs point at the GitHub Release
+assets. Packages whose releases are not complete yet keep their existing
+published entry, so nothing drops out while repos migrate.
+
+The workflow signs each track index with the bakery secret key stored in
+GitHub Actions secrets and deploys `index.json`, `beta/index.json` and
+`dev/index.json` (with their `.minisig` files) to GitHub Pages. New bakery
+builds prefer GitHub Pages for every track and fall back to the matching
+`dl.breadway.dev` index if that source fails. Existing clients still use
+`dl.breadway.dev` unchanged.
+
+The central publisher keeps its poller state on the `bakery-publish-state`
+branch of `bread-ecosystem`. It needs the repository secrets
+`BREADWAY_RELEASE_TOKEN`, `DL_SYNC_HMAC_KEY` and `BAKERY_MINISIGN_SEC_KEY`.
+The published dl-sync receiver does not accept `.minisig` files in a version
+directory, so the mirror omits them; bakery and `get.sh` fall back to the
+GitHub Release for binary signatures.
 
 **Why no beta/dev branches**: the old model had `dev`/`beta`/`main` as three
 separate branches, with `beta` cut from `dev` periodically and `main`
@@ -118,14 +148,17 @@ allowed to contain code that beta never saw.
 
 ### Beta promotion gate (enforced)
 
-Every bakery-channel `release.yml` runs
-`scripts/check-promotion.sh REPO PKG TAG COMMIT` after checkout and before
-it builds anything. The gate requires both:
+The central reusable release workflow
+(`Breadway/ci/.github/workflows/release.yml@v4`) runs
+`scripts/check-promotion.sh REPO PKG TAG COMMIT` from `bread-ecosystem` main
+in its prepare job, after checkout and before it builds anything. The gate
+requires both:
 
 - a `vX.Y.Z-rc.N` tag pointing at the exact commit being tagged stable, and
-- a beta artifact directory for that RC at
-  `/srv/breadway-dl/beta/<pkg>/<rc-version>/`, published at least 3 days
-  ago, containing `bakery.toml` and at least one checksummed binary.
+- a GitHub beta Release in that repo tagged
+  `<pkg>-beta-<rc-version>`, targeted at the RC commit, created at least 3
+days ago, containing `bakery.toml` and at least one binary with a
+  `.sha256` sidecar.
 
 If either is missing, the release fails before a single artifact is built
 or published, and names the RC command to run next. CI cannot bypass the
@@ -134,10 +167,10 @@ recorded in `bread-ecosystem` (below), which is a human decision checked
 into git. A release candidate that only exists as a tag (never published
 to beta), or a stable tag cut from a newer commit than its RC, is rejected.
 
-The gate is time-based on purpose, but a timestamp is not the whole test:
-re-running an RC publish resets that version directory's time, so a rebuilt
-RC starts its soak over. The 3 day floor is the minimum, not a target;
-letting an RC sit until the next release is actually needed is normal.
+The 3 day floor is the minimum, not a target; letting an RC sit until the
+next release is actually needed is normal. The soak time comes from the
+GitHub beta Release creation time; do not rebuild an existing RC tag, cut
+the next `rc.N` instead.
 
 **Hotfixes**: there is no automatic shortcut through the gate. Cut
 `vX.Y.Z-rc.N` from the fix, publish it to beta, and promote after the soak.
@@ -250,29 +283,15 @@ stable release. `gen-index.sh` silently skips a product with no release dir
 under a given track's tree, but the gate is what makes that skip visible at
 tag time instead of leaving a hole in the stable index.
 
-`release.yml` must call the gate after checkout and before build:
+Stable caller workflows only call the central reusable release workflow with
+`track: stable`; that workflow's prepare job checks out `bread-ecosystem` main
+and runs the gate before build.
 
-```yaml
-      - name: check promotion through beta
-        env:
-          REPO: ${{ github.repository }}
-          PKG: <package-name>
-        run: |
-          set -euo pipefail
-          COMMIT="$(git -C src rev-parse HEAD)"
-          ECO_DIR="$(mktemp -d /tmp/bread-promotion-XXXXXX)"
-          trap 'rm -rf -- "${ECO_DIR}"' EXIT
-          git clone --depth 1 \
-            https://github.com/Breadway/bread-ecosystem.git "${ECO_DIR}"
-          bash "${ECO_DIR}/scripts/check-promotion.sh" \
-            "${REPO}" "${PKG}" "${GITHUB_REF_NAME}" "${COMMIT}"
-```
-
-(`bread` checks out into `$BREAD_CI_JOB_DIR/src`. The in-repo products
-(bakery, bread-theme) must use this same pattern and run the gate from a
-clone of `bread-ecosystem` main, never from `src/scripts/check-promotion.sh`
-inside the tag checkout: recorded promotion overrides live on main and must
-be able to name the tagged commit, which a tag checkout cannot contain.)
+The central reusable workflow runs the gate from a checkout of
+`bread-ecosystem` main, never from the tagged checkout: recorded promotion
+overrides live on main and must be able to name the tagged commit, which a
+tag checkout cannot contain. Product release callers only call the reusable
+workflow; they do not carry local gate steps.
 
 The gate script has a regression suite: `bash
 scripts/test-check-promotion.sh`.

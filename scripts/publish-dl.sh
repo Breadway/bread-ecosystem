@@ -80,12 +80,41 @@ sign_and_post() {
         echo "publish-dl.sh: ${PACKAGE} ${VERSION} is missing from the generated index; is it registered in registry/bread-ecosystem.toml?" >&2
         exit 1
     fi
+    # The receiver accepts only indexed artifacts, their .sha256 sidecars and
+    # known inert metadata. Drop undeclared files such as a LICENSE that the
+    # package manifest does not reference before sending the payload.
+    python3 - "${INDEX}" "${TRACK_ROOT}/${PACKAGE}/${VERSION}" "${PACKAGE}" <<'PY'
+import json, sys
+from pathlib import Path
+index, version_dir, package = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
+entry = json.loads(index.read_text())["packages"][package]
+keep = {"bakery.toml", "dev-deps.lock.txt"}
+for binary in entry.get("binaries") or []:
+    if binary.get("name"):
+        keep.add(binary["name"])
+for service in entry.get("services") or []:
+    if service.get("unit"):
+        keep.add(service["unit"])
+config = entry.get("config")
+if isinstance(config, dict) and config.get("example"):
+    keep.add(config["example"])
+for key in ("license_file", "desktop_file", "data_archive"):
+    if entry.get(key):
+        keep.add(entry[key])
+for path in version_dir.iterdir():
+    name = path.name
+    if name in keep or (name.endswith(".sha256") and name[:-7] in keep):
+        continue
+    if name.endswith((".txt", ".tar.gz", ".md", ".css")):
+        continue
+    path.unlink()
+PY
     PAYLOAD="${WORK}/payload.tar.gz"
     tar -czf "${PAYLOAD}" -C "${TRACK_ROOT}" index.json index.json.minisig \
         "${PACKAGE}/${VERSION}"
     local ts query body_sha signature code
     ts="$(date +%s)"
-    query="track=${TRACK}&package=${PACKAGE}&version=${VERSION}"
+    query="$(python3 -c 'import sys, urllib.parse; print(urllib.parse.urlencode({"track": sys.argv[1], "package": sys.argv[2], "version": sys.argv[3]}))' "${TRACK}" "${PACKAGE}" "${VERSION}")"
     body_sha="$(sha256sum "${PAYLOAD}" | awk '{print $1}')"
     signature="$(TS="${ts}" QUERY="${query}" BODY_SHA="${body_sha}" \
         DL_SYNC_HMAC_KEY="${DL_SYNC_HMAC_KEY}" python3 - <<'PY'
