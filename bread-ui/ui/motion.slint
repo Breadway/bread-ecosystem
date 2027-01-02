@@ -1,0 +1,41 @@
+import { Theme } from "theme.slint";
+// How long things take to change. Everything that moves asks here.
+// Breadbin sets shell/own from its config; other apps use the defaults and
+// their Theme.pace/Theme.bouncy values.
+export global Motion {
+    // 1 is the usual time, more is slower, and 0 is no motion at all.
+    in property <float> shell: 1;
+    // From breadbin's own config file, or less than 0 to do as the shell does.
+    in property <float> own: -1;
+    // Whether things go a little too far and come back.
+    in property <bool> shell-bounces;
+    in property <bool> own-bounces;
+    property <float> base-pace: own >= 0 ? own : shell;
+    property <float> pace: Theme.reduced-motion ? 0 : base-pace * Theme.pace;
+    out property <bool> bounces: Theme.bouncy || (own >= 0 ? own-bounces : shell-bounces);
+    out property <bool> moves: pace > 0;
+    out property <duration> fade: 125ms * pace;
+    out property <duration> move: 250ms * pace;
+    // For files that make room, or close a gap.
+    out property <duration> slide: 260ms * pace;
+    // For files that come in one after another.
+    out property <duration> enter: 320ms * pace;
+    out property <duration> panel: 360ms * pace;
+    // For what is new, which stays lit for a moment.
+    out property <duration> glow: 1100ms * max(0.1, pace);
+    out property <duration> shake: 420ms * pace;
+    out property <duration> turn: 450ms * pace;
+    // A slow pulse while a long job runs.
+    out property <duration> lap: 3200ms * max(0.1, pace);
+    out property <duration> wave: 1100ms * max(0.1, pace);
+    // Lets the nth of a group follow the one before it.
+    public pure function stagger(progress: float, n: int) -> float {
+        return clamp((progress - min(n, 8) * 0.07) / 0.44, 0, 1);
+    }
+    out property <easing> settle: bounces ? ease-out-back : cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+// By itself, since Rust cannot be given an easing.
+export global Curve {
+    out property <easing> usual: Motion.bounces ? ease-out-back : ease-out;
+}

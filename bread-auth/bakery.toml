@@ -1,0 +1,11 @@
+name = "bread-auth"
+description = "Asks for administrator and keyring passwords on Bread OS, and shows the saved ones"
+binaries = ["bread-auth"]
+system_deps = ["fontconfig", "polkit", "wl-clipboard"]
+optional_system_deps = ["oo7"]
+bread_deps = []
+license_file = "LICENSE"
+desktop_file = "bread-auth.desktop"
+
+[install]
+post_install = []

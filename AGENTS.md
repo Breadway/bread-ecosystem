@@ -5,8 +5,8 @@ Scope: this file covers *repo hygiene*: branching, remotes, CI, cleanup. It is n
 Follow [`CONTRIBUTING.md`](CONTRIBUTING.md) for any git, branch, or release work. Channel/track policy lives in [`docs/release-channels.md`](docs/release-channels.md). The product list is [`registry/bread-ecosystem.toml`](registry/bread-ecosystem.toml); regenerate the README table with `scripts/gen-readme-products.sh` after editing it. Don't invent a second long-lived branch; there is only `main`. Bakery's package version **must** match `[workspace.package] version` in the root `Cargo.toml` at tag time (`bakery --version` is compiled from that field; `bakery list` reports the git tag): never push a `v*` tag without bumping Cargo.toml to the same `X.Y.Z`.
 
 ## Remotes
-- `origin`: Forgejo (`git.breadway.dev`, SSH), authoritative.
-- `github`: GitHub mirror. Push both when publishing.
+- `origin`: GitHub (`https://github.com/Breadway/bread-ecosystem.git`), authoritative. Push and open PRs here.
+- `forgejo`: `git.breadway.dev`, a copy that is made from GitHub on a timer. Do not push or merge there.
 
 ## CI
 - `.forgejo/workflows/package.yml`, `release-bakery.yml`, `release-bread-theme.yml` all trigger on `push: tags: ['v*']`, gated to skip any tag containing `-rc.`: pushing to `main` doesn't run these. Tag a release to trigger packaging.

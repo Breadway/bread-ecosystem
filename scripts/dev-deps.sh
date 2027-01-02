@@ -553,12 +553,31 @@ run_cargo_update() {
         exit 1
     fi
 
-    if grep -qF 'was not used in the crate graph' "${err}"; then
+    # Cargo reads the shared patch table for every workspace. Only a
+    # warning about one of this lock's update targets indicates a failed
+    # override. Keep the complete stderr above for debugging, and fail
+    # closed if Cargo changes its warning format.
+    python3 - "${err}" "$@" <<'PYEOF'
+import pathlib
+import re
+import sys
+
+log = pathlib.Path(sys.argv[1])
+targets = set(sys.argv[2:])
+relevant = []
+for line in log.read_text(errors="replace").splitlines(keepends=True):
+    if "was not used in the crate graph" not in line:
+        continue
+    match = re.search(r"warning: patch `([^` ]+) v", line)
+    if not match or match[1] in targets:
+        relevant.append(line)
+log.write_text("".join(relevant))
+PYEOF
+    if [ -s "${err}" ]; then
         report_unused_patches "${err}" "${lock_dir}"
         rm -f "${out}" "${err}"
         exit 1
     fi
-
     rm -f "${out}" "${err}"
 }
 
@@ -575,7 +594,12 @@ mapfile -t PATCHED_CRATES < <(printf '%s\n' "${PATCHED_CRATES[@]}" | sort -u)
 lock_resolves_crate() {
     local lock_file="$1"
     local crate="$2"
-    [ -f "${lock_file}" ] && grep -qF "name = \"${crate}\"" "${lock_file}"
+    # A repeated run may also find [[patch.unused]] in the lock.
+    [ -f "${lock_file}" ] && awk -v name="${crate}" '
+        /^\[/ { package_entry = ($0 == "[[package]]") }
+        package_entry && $0 == "name = \"" name "\"" { found = 1; exit }
+        END { exit !found }
+    ' "${lock_file}"
 }
 
 for lock_dir in "${LOCK_DIRS[@]}"; do

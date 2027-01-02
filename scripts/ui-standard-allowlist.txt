@@ -1,0 +1,1 @@
+# No allowlisted exceptions. Every Slint app must pass the checks.

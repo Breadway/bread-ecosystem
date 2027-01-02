@@ -1,5 +1,5 @@
 [workspace]
-members = ["bakery", "bread-theme", "bread-palette-extract", "bread-utils", "bread-onnx", "bread-screenshots", "bread-capture", "bread-app", "bread-polkit", "bread-launcher", "bread-session"]
+members = ["bakery", "bread-theme", "bread-ui", "bread-palette-extract", "bread-utils", "bread-onnx", "bread-screenshots", "bread-capture", "bread-app", "bread-polkit", "bread-launcher", "bread-session"]
 resolver = "2"
 
 [workspace.package]
@@ -32,4 +32,4 @@ crossbeam-queue = "0.3"
 [profile.release]
 lto = "thin"
 codegen-units = 1
-strip = "symbols"
+debug = "line-tables-only"

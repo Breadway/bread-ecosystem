@@ -20,7 +20,7 @@
 #   --min-age-days N   beta soak required before stable (default 3)
 #   --beta-root DIR    beta artifact root (default /srv/breadway-dl/beta)
 #   --remote URL       git remote used to list tags
-#                      (default https://git.breadway.dev/$REPO.git)
+#                      (default https://github.com/$REPO.git)
 #
 # Environment (test hooks):
 #   TAGS_FILE   read `git ls-remote --tags --refs`-style output from this file
@@ -45,7 +45,7 @@ Options:
   --min-age-days N   beta soak required before stable (default 3)
   --beta-root DIR    beta artifact root (default /srv/breadway-dl/beta)
   --remote URL       git remote used to list tags
-                     (default https://git.breadway.dev/REPO.git)
+                     (default https://github.com/REPO.git)
 
 Exit 0 when the tag may ship stable, 1 when the gate rejects it, 2 on a
 usage or environment error. See docs/release-channels.md.
@@ -117,7 +117,7 @@ if [[ ! "${VERSION}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
     fail "TAG '${TAG}' is not a stable release tag: stable tags are vX.Y.Z, prereleases belong on the beta track and never reach this gate"
 fi
 
-REMOTE="${REMOTE:-https://git.breadway.dev/${REPO}.git}"
+REMOTE="${REMOTE:-https://github.com/${REPO}.git}"
 now="${NOW_EPOCH:-$(date +%s)}"
 min_age_secs=$((MIN_AGE_DAYS * 86400))
 

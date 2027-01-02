@@ -204,6 +204,21 @@ repo = "Breadway/breadbin"
 description = "The files app for Bread OS, also as the file picker of other programs"
 
 [[products]]
+name = "bread-auth"
+repo = "Breadway/bread-ecosystem"
+description = "Asks for administrator and keyring passwords on Bread OS, and shows the saved ones"
+
+[[products]]
+name = "breadcalc"
+repo = "Breadway/breadcalc"
+description = "The calculator for Bread OS"
+
+[[products]]
+name = "breadedit"
+repo = "Breadway/breadedit"
+description = "The text editor for Bread OS"
+
+[[products]]
 name = "breadcode"
 repo = "Breadway/breadcode"
 description = "A native frontend for OpenCode, built for Knead and Bread OS"

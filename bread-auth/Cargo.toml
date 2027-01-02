@@ -1,0 +1,36 @@
+[package]
+name = "bread-auth"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Asks for passwords on Bread OS, for administrator rights and for the keyring"
+repository = "https://github.com/Breadway/bread-ecosystem"
+
+[dependencies]
+bread-ui = { path = "../bread-ui" }
+anyhow = "1"
+base64 = "0.22"
+futures-util = { version = "0.3", default-features = false }
+libc = "0.2"
+hkdf = "0.13"
+num-bigint-dig = { version = "0.9", features = ["zeroize"] }
+oo7 = { version = "=0.7.3", features = ["unstable"] }
+serde_json = "1"
+sha2 = "0.11"
+slint = { version = "1.19", default-features = false, features = ["accessibility", "compat-1-2", "std", "backend-winit", "renderer-software", "software-renderer-systemfonts", "software-renderer-path"] }
+tokio = { version = "1", features = ["rt", "net", "sync", "time", "macros", "io-util", "process"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter", "std"] }
+zbus = { version = "6", default-features = false, features = ["proxy", "service", "tokio"] }
+zeroize = "1"
+
+[build-dependencies]
+slint-build = "1.19"
+
+# Its own workspace: only this needs the UI toolkit.
+[workspace]
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+debug = "line-tables-only"

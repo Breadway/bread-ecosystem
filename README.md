@@ -51,6 +51,9 @@ The table below is generated from [`registry/bread-ecosystem.toml`](registry/bre
 | `breadboard-desktop` | Native desktop shell for breadboard (Client package, not included in the BOS ISO) |
 | `crustd` | Tiered, power-efficient presence detection daemon for Bread (Bakery product; laptop presence daemon, not included in the BOS ISO) |
 | `breadbin` | The files app for Bread OS, also as the file picker of other programs |
+| `bread-auth` | Asks for administrator and keyring passwords on Bread OS, and shows the saved ones |
+| `breadcalc` | The calculator for Bread OS |
+| `breadedit` | The text editor for Bread OS |
 | `breadcode` | A native frontend for OpenCode, built for Knead and Bread OS |
 | `knead` | The Bread OS Wayland compositor, with its bar and panel |
 | `breadpair` | Phone panel, notifications and bread events for a paired Android phone |
@@ -183,7 +186,9 @@ Hermes and `get.sh` are unchanged; they keep the user-local default. See
 | `breadbox` | `gtk4` `gtk4-layer-shell` `librsvg` | `hyprland` |
 | `breadcrumbs` | `networkmanager` | `tailscale` `sudo` `xdg-utils` |
 | `breadpad` | `gtk4` `gtk4-layer-shell` | `rocm-hip-runtime` `ollama` `hyprland` |
+| `breadcalc` | `fontconfig` `gmp` `mpfr` `libmpc` `wl-clipboard` `curl` | none |
 | `breadcode` | `fontconfig` `libxkbcommon` `wayland` `libglvnd` | none |
+| `breadedit` | `fontconfig` `wl-clipboard` `xdg-desktop-portal` | `hunspell-en_us` |
 
 Install all required deps with `sudo pacman -S <packages>`. Use `pacman -Q <pkg>` to check whether any are already present.
 
@@ -294,3 +299,6 @@ libjpeg-turbo/IJG and carries their licence terms alongside its own (see
 `LICENSE-libjpeg-turbo`). It is an optional dependency: `bread-theme` itself
 stays plain MIT and only links it in when built with the `extract` feature
 (see `bread-theme`'s own licence note in its `Cargo.toml`).
+
+Third-party components and their licences are listed in
+[THIRD_PARTY.md](THIRD_PARTY.md).

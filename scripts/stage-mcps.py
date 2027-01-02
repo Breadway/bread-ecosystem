@@ -123,7 +123,7 @@ def stage(product, out, work, engine):
             str(binary),
             *(p for p in files if not p.endswith("_test.go")),
         )
-        if name == "mcp-agent":
+        if (src / "go.mod").is_file():
             modules = json.loads(
                 "["
                 + subprocess.check_output(
