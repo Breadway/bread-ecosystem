@@ -10,8 +10,8 @@ use std::fs;
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
-use std::time::Duration;
 use std::thread;
+use std::time::Duration;
 
 /// How far text must stand out from what is behind it.
 pub const CONTRAST: f32 = 4.5;
@@ -417,7 +417,6 @@ macro_rules! follow {
         }
     }};
 }
-
 
 /// Generate the standard look module for an app whose window type is given.
 /// The callback receives the window after each theme application.
