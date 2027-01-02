@@ -2,8 +2,8 @@
 # Regression tests for scripts/check-promotion.sh.
 #
 # Self-contained: no network, no writes outside a temp dir. Each case builds
-# a fake beta artifact root and a `git ls-remote` output file, then asserts
-# the gate's exit status.
+# a fake GitHub beta release evidence fixture and a `git ls-remote` output
+# file, then asserts the gate's exit status.
 set -euo pipefail
 
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -17,33 +17,48 @@ D=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/check-promotion-test.XXXXXX")"
 trap 'rm -rf -- "${TMP}"' EXIT
 
-BETA="${TMP}/beta"
-mkdir -p "${BETA}"
+EVIDENCE="${TMP}/evidence.json"
 TAGS="${TMP}/tags"
 OVERRIDES="${TMP}/overrides"
 mkdir -p "${OVERRIDES}"
+printf '{}' > "${EVIDENCE}"
 
 pass=0
 fail=0
 
 make_beta() {
-    # make_beta <pkg> <version> <age-days> [--no-sha] [--no-toml]
+    # make_beta <pkg> <version> <age-days> [--no-sha] [--no-toml] [--commit SHA]
     local pkg="$1" version="$2" age_days="$3"
     shift 3
-    local dir="${BETA}/${pkg}/${version}"
-    local with_sha=1 with_toml=1
+    local with_sha=1 with_toml=1 commit="${C}"
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --no-sha) with_sha=0 ;;
             --no-toml) with_toml=0 ;;
+            --commit) commit="$2"; shift ;;
             *) echo "make_beta: unknown flag $1" >&2; exit 2 ;;
         esac
         shift
     done
-    mkdir -p "${dir}"
-    (( with_toml )) && : > "${dir}/bakery.toml"
-    (( with_sha )) && : > "${dir}/pkg-x86_64.sha256"
-    touch -d "@$((NOW - age_days * 86400))" "${dir}"
+    local tag="${pkg}-beta-${version}"
+    python3 - "${EVIDENCE}" "${tag}" "$((NOW - age_days * 86400))" "${with_toml}" "${with_sha}" "${commit}" <<'PY'
+import datetime as dt
+import json
+import sys
+path, tag, epoch, with_toml, with_sha, commit = sys.argv[1:]
+data = json.load(open(path, encoding="utf-8"))
+assets = []
+if with_toml == "1":
+    assets.append("bakery.toml")
+if with_sha == "1":
+    assets.extend(["pkg-x86_64", "pkg-x86_64.sha256"])
+data[tag] = {
+    "created_at": dt.datetime.fromtimestamp(int(epoch), dt.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    "assets": assets,
+    "commit": commit,
+}
+json.dump(data, open(path, "w", encoding="utf-8"))
+PY
 }
 
 write_tags() {
@@ -63,7 +78,7 @@ check() {
     shift 2
     local out rc
     set +e
-    out="$(BETA_ROOT="${BETA}" TAGS_FILE="${TAGS}" NOW_EPOCH="${NOW}" \
+    out="$(BETA_EVIDENCE_FILE="${EVIDENCE}" TAGS_FILE="${TAGS}" NOW_EPOCH="${NOW}" \
         PROMOTION_OVERRIDE_DIR="${OVERRIDES}" \
         bash "${SCRIPT}" "$@" 2>&1)"
     rc=$?
@@ -78,7 +93,7 @@ check() {
     fi
 }
 
-# 1. RC on the exact commit, published to beta 4 days ago.
+# 1. RC on the exact commit, published as a GitHub beta release 4 days ago.
 make_beta breadbar "${V}-rc.1" 4
 write_tags "v${V}-rc.1:${C}"
 check "passes when an RC on the same commit soaked past the minimum" 0 \
@@ -102,19 +117,19 @@ check "rejects an RC that has not soaked long enough" 1 \
 
 # 5. RC on the right commit but never published to beta.
 write_tags "v${V}-rc.3:${C}"
-check "rejects an RC with no beta artifact directory" 1 \
+check "rejects an RC with no GitHub beta release" 1 \
     Breadway/breadbar breadbar "v${V}" "${C}"
 
-# 6. Beta directory exists but has no checksummed binary.
+# 6. Beta release exists but has no checksummed binary.
 make_beta breadbar "${V}-rc.4" 4 --no-sha
 write_tags "v${V}-rc.4:${C}"
-check "rejects a beta directory with no sha256 artifact" 1 \
+check "rejects a beta release with no sha256 artifact" 1 \
     Breadway/breadbar breadbar "v${V}" "${C}"
 
-# 7. Beta directory exists but no bakery.toml.
+# 7. Beta release exists but no bakery.toml.
 make_beta breadbar "${V}-rc.5" 4 --no-toml
 write_tags "v${V}-rc.5:${C}"
-check "rejects a beta directory with no bakery.toml" 1 \
+check "rejects a beta release with no bakery.toml" 1 \
     Breadway/breadbar breadbar "v${V}" "${C}"
 
 # 8. Annotated tag: the peeled line supplies the commit.
@@ -153,6 +168,12 @@ write_tags "v${V}-rc.9:${C}"
 check "accepts an explicitly zero-day soak when artifacts exist" 0 \
     Breadway/breadbar breadbar "v${V}" "${C}" --min-age-days 0
 
+# 14. A beta release tag at a different commit is not valid evidence.
+make_beta breadbar "${V}-rc.10" 4 --commit "${D}"
+write_tags "v${V}-rc.10:${C}"
+check "rejects a beta release targeted at a different commit" 1 \
+    Breadway/breadbar breadbar "v${V}" "${C}"
+
 write_override() {
     # write_override <pkg> <version> <commit> [key=value ...]
     local pkg="$1" version="$2" commit="$3"
@@ -169,24 +190,24 @@ write_override() {
     } > "${file}"
 }
 
-# 14. No RC at all, but a complete recorded override for this commit.
+# 15. No RC at all, but a complete recorded override for this commit.
 write_override breadbar "${V}" "${C}"
 write_tags
 check "accepts a complete recorded override without an RC" 0 \
     Breadway/breadbar breadbar "v${V}" "${C}"
 
-# 15. An override for a different commit does not authorize this one.
+# 16. An override for a different commit does not authorize this one.
 write_override breadbar "${V}" "${D}"
 check "rejects an override recorded for a different commit" 1 \
     Breadway/breadbar breadbar "v${V}" "${C}"
 
-# 16. An override without a reason is not a record of a decision.
+# 17. An override without a reason is not a record of a decision.
 printf 'package = "breadbar"\nversion = "%s"\ncommit = "%s"\n' "${V}" "${C}" \
     > "${OVERRIDES}/breadbar-${V}.override"
 check "rejects an override with no reason" 1 \
     Breadway/breadbar breadbar "v${V}" "${C}"
 
-# 17. An override for another package does not leak across packages.
+# 18. An override for another package does not leak across packages.
 write_override breadbox "${V}" "${C}"
 check "rejects an override recorded for another package" 1 \
     Breadway/breadbar breadbar "v${V}" "${C}"

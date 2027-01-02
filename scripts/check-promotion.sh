@@ -4,31 +4,35 @@
 #
 # Policy (docs/release-channels.md): a stable tag `vX.Y.Z` is only allowed
 # when a release candidate tag `vX.Y.Z-rc.N` points at the exact same commit
-# AND that RC was published to the beta track at least MIN_AGE_DAYS earlier.
-# This makes beta a real stage: the source state that ships as stable is the
-# source state somebody actually ran from dl.breadway.dev/beta for a while.
+# AND that RC was published to the beta track as a complete GitHub beta
+# Release at least MIN_AGE_DAYS earlier. The evidence is the per-package
+# GitHub Release tag `<pkg>-beta-<rc-version>` targeted at that commit, with
+# a `bakery.toml` asset and a checksummed binary.
 #
 # Usage:
 #   scripts/check-promotion.sh REPO PKG TAG COMMIT [options]
 #
-#   REPO    Forgejo slug, e.g. Breadway/breadbar
+#   REPO    GitHub slug, e.g. Breadway/breadbar
 #   PKG     bakery package name, e.g. breadbar
 #   TAG     stable tag being released, e.g. v0.4.0
 #   COMMIT  full commit id the tag points at (the workflow's checked-out HEAD)
 #
 # Options:
 #   --min-age-days N   beta soak required before stable (default 3)
-#   --beta-root DIR    beta artifact root (default /srv/breadway-dl/beta)
 #   --remote URL       git remote used to list tags
 #                      (default https://github.com/$REPO.git)
 #
-# Environment (test hooks):
-#   TAGS_FILE   read `git ls-remote --tags --refs`-style output from this file
-#               instead of querying the remote
-#   NOW_EPOCH   treat this Unix time as "now"
+# Environment:
+#   GITHUB_TOKEN          optional token for GitHub API requests
+#   GITHUB_API_URL        default https://api.github.com
+#   TAGS_FILE             test hook: read `git ls-remote --tags --refs`-style
+#                         output from this file instead of querying the remote
+#   BETA_EVIDENCE_FILE    test hook: JSON fixture keyed by beta release tag
+#                         instead of querying the GitHub API
+#   NOW_EPOCH             treat this Unix time as "now"
 #
 # Exit 0 when the tag may ship stable, 1 when the gate rejects it, 2 on a
-# usage or environment error. Failures print `::error::` lines so Forgejo
+# usage or environment error. Failures print `::error::` lines so GitHub
 # annotates the run.
 set -euo pipefail
 
@@ -36,14 +40,13 @@ usage() {
     cat <<'EOF'
 Usage: scripts/check-promotion.sh REPO PKG TAG COMMIT [options]
 
-  REPO    Forgejo slug, e.g. Breadway/breadbar
+  REPO    GitHub slug, e.g. Breadway/breadbar
   PKG     bakery package name, e.g. breadbar
   TAG     stable tag being released, e.g. v0.4.0
   COMMIT  full commit id the tag points at (the workflow's checked-out HEAD)
 
 Options:
   --min-age-days N   beta soak required before stable (default 3)
-  --beta-root DIR    beta artifact root (default /srv/breadway-dl/beta)
   --remote URL       git remote used to list tags
                      (default https://github.com/REPO.git)
 
@@ -75,7 +78,6 @@ COMMIT="$4"
 shift 4
 
 MIN_AGE_DAYS=3
-BETA_ROOT="${BETA_ROOT:-/srv/breadway-dl/beta}"
 REMOTE=""
 
 while [[ $# -gt 0 ]]; do
@@ -85,14 +87,15 @@ while [[ $# -gt 0 ]]; do
             MIN_AGE_DAYS="$2"
             shift 2
             ;;
-        --beta-root)
-            [[ $# -ge 2 ]] || die_usage "--beta-root needs a value"
-            BETA_ROOT="$2"
-            shift 2
-            ;;
         --remote)
             [[ $# -ge 2 ]] || die_usage "--remote needs a value"
             REMOTE="$2"
+            shift 2
+            ;;
+        --beta-root)
+            # Deprecated compatibility option from the Hestia beta tree.
+            # GitHub Release evidence is the source of truth now.
+            [[ $# -ge 2 ]] || die_usage "--beta-root needs a value"
             shift 2
             ;;
         -h|--help)
@@ -233,30 +236,140 @@ if [[ ${#matching_rc_tags[@]} -eq 0 ]]; then
         "Fix the code first, then cut an RC from that fix: stable must reuse the exact commit that was tested on beta."
 fi
 
+# fetch_beta_evidence <rc_version>: print one tab-separated record:
+#   ok<TAB><created_epoch>
+#   missing
+#   invalid<TAB><reason>
+#   error<TAB><detail>
+fetch_beta_evidence() {
+    local rc_version="$1"
+    REPO="${REPO}" PKG="${PKG}" RC_VERSION="${rc_version}" EXPECTED_COMMIT="${COMMIT}" \
+    GITHUB_TOKEN="${GITHUB_TOKEN:-}" \
+    GITHUB_API_URL="${GITHUB_API_URL:-https://api.github.com}" \
+    BETA_EVIDENCE_FILE="${BETA_EVIDENCE_FILE:-}" \
+    python3 - <<'PY'
+import datetime as dt
+import json
+import os
+import urllib.error
+import urllib.parse
+import urllib.request
+
+repo = os.environ["REPO"]
+pkg = os.environ["PKG"]
+rc_version = os.environ["RC_VERSION"]
+expected = os.environ["EXPECTED_COMMIT"]
+tag = f"{pkg}-beta-{rc_version}"
+
+fixture = os.environ.get("BETA_EVIDENCE_FILE")
+try:
+    if fixture:
+        with open(fixture, encoding="utf-8") as handle:
+            data = json.load(handle)
+        record = data.get(tag) if isinstance(data, dict) else None
+        if not record:
+            print("missing")
+            raise SystemExit(0)
+        created = record.get("created_at", "")
+        commit = record.get("commit", "")
+        assets = record.get("assets", [])
+    else:
+        api = os.environ["GITHUB_API_URL"].rstrip("/")
+        headers = {
+            "Accept": "application/vnd.github+json",
+            "User-Agent": "breadway-promotion-gate",
+        }
+        token = os.environ.get("GITHUB_TOKEN")
+        if token:
+            headers["Authorization"] = f"Bearer {token}"
+
+        def get(path):
+            request = urllib.request.Request(api + path, headers=headers)
+            try:
+                with urllib.request.urlopen(request, timeout=30) as response:
+                    return json.loads(response.read().decode("utf-8"))
+            except urllib.error.HTTPError as exc:
+                if exc.code == 404:
+                    return None
+                raise RuntimeError(f"HTTP {exc.code}: {exc.read().decode('utf-8', 'replace')[:200]}")
+            except (urllib.error.URLError, TimeoutError, OSError) as exc:
+                raise RuntimeError(str(exc))
+
+        encoded_tag = urllib.parse.quote(tag, safe="")
+        release = get(f"/repos/{repo}/releases/tags/{encoded_tag}")
+        if release is None:
+            print("missing")
+            raise SystemExit(0)
+        created = release.get("created_at", "")
+        assets = release.get("assets", [])
+        commit_info = get(f"/repos/{repo}/commits/{encoded_tag}")
+        commit = (commit_info or {}).get("sha", "")
+except Exception as exc:
+    print(f"error\t{exc}")
+    raise SystemExit(0)
+
+names = []
+for asset in assets if isinstance(assets, list) else []:
+    if isinstance(asset, dict):
+        name = asset.get("name")
+    else:
+        name = asset
+    if isinstance(name, str):
+        names.append(name)
+
+if commit != expected:
+    print(f"invalid\t{tag} points at {commit or 'unknown'}, not {expected}")
+    raise SystemExit(0)
+if "bakery.toml" not in names:
+    print(f"invalid\t{tag} has no bakery.toml asset")
+    raise SystemExit(0)
+if not any(name.endswith(".sha256") and name[:-7] in names for name in names):
+    print(f"invalid\t{tag} has no binary with a .sha256 sidecar")
+    raise SystemExit(0)
+try:
+    parsed = dt.datetime.fromisoformat(str(created).replace("Z", "+00:00"))
+    if parsed.tzinfo is None:
+        parsed = parsed.replace(tzinfo=dt.timezone.utc)
+    epoch = int(parsed.timestamp())
+except ValueError:
+    print(f"invalid\t{tag} has an invalid created_at value {created!r}")
+    raise SystemExit(0)
+print(f"ok\t{epoch}")
+PY
+}
+
 best_rc=""
 best_age=-1
-best_dir=""
+best_tag=""
 not_published=()
+invalid_evidence=()
 too_young=()
 
 for rc_tag in "${matching_rc_tags[@]}"; do
     rc_version="${rc_tag#v}"
-    rc_dir="${BETA_ROOT}/${PKG}/${rc_version}"
+    beta_tag="${PKG}-beta-${rc_version}"
+    evidence="$(fetch_beta_evidence "${rc_version}")"
+    IFS=$'\t' read -r status detail <<< "${evidence}"
+    case "${status}" in
+        error)
+            die_usage "cannot read GitHub beta release evidence for ${beta_tag}: ${detail}"
+            ;;
+        missing)
+            not_published+=("${rc_tag} (no GitHub beta release ${beta_tag})")
+            continue
+            ;;
+        invalid)
+            invalid_evidence+=("${rc_tag} (${detail})")
+            continue
+            ;;
+        ok)
+            mtime="${detail}"
+            ;;
+        *)
+            die_usage "unexpected promotion evidence response for ${beta_tag}: ${evidence}"
+            ;;
+    esac
 
-    if [[ ! -d "${rc_dir}" ]]; then
-        not_published+=("${rc_tag}")
-        continue
-    fi
-    if [[ ! -f "${rc_dir}/bakery.toml" ]]; then
-        not_published+=("${rc_tag}")
-        continue
-    fi
-    if ! compgen -G "${rc_dir}/*.sha256" >/dev/null 2>&1; then
-        not_published+=("${rc_tag}")
-        continue
-    fi
-
-    mtime="$(stat -c %Y "${rc_dir}" 2>/dev/null || stat -f %m "${rc_dir}" 2>/dev/null || echo 0)"
     [[ "${mtime}" =~ ^[0-9]+$ ]] || mtime=0
     age=$((now - mtime))
     if (( age < 0 )); then
@@ -267,16 +380,16 @@ for rc_tag in "${matching_rc_tags[@]}"; do
         if (( age > best_age )); then
             best_rc="${rc_tag}"
             best_age="${age}"
-            best_dir="${rc_dir}"
+            best_tag="${beta_tag}"
         fi
     else
-        too_young+=("${rc_tag} (published $(date -u -d "@${mtime}" +%Y-%m-%dT%H:%MZ), ready $(date -u -d "@$((mtime + min_age_secs))" +%Y-%m-%dT%H:%MZ))")
+        too_young+=("${rc_tag} (GitHub beta release ${beta_tag} published $(date -u -d "@${mtime}" +%Y-%m-%dT%H:%MZ), ready $(date -u -d "@$((mtime + min_age_secs))" +%Y-%m-%dT%H:%MZ))")
     fi
 done
 
 if [[ -n "${best_rc}" ]]; then
-    printf 'promotion gate: %s reuses RC %s on %s; beta build in %s is %s day(s) old (minimum %s)\n' \
-        "${TAG}" "${best_rc}" "${COMMIT}" "${best_dir}" "$((best_age / 86400))" "${MIN_AGE_DAYS}"
+    printf 'promotion gate: %s reuses RC %s on %s; GitHub beta release %s is %s day(s) old (minimum %s)\n' \
+        "${TAG}" "${best_rc}" "${COMMIT}" "${best_tag}" "$((best_age / 86400))" "${MIN_AGE_DAYS}"
     exit 0
 fi
 
@@ -288,11 +401,18 @@ if [[ ${#too_young[@]} -gt 0 ]]; then
         "If a hotfix cannot wait, that is a deliberate exception: do not bypass this gate in CI, ship the RC on beta and move the stable date."
 fi
 
+if [[ ${#invalid_evidence[@]} -gt 0 ]]; then
+    fail_gate \
+        "stable tag ${TAG} reuses RC commit ${COMMIT}, but its GitHub beta release evidence is incomplete." \
+        "Invalid evidence: ${invalid_evidence[*]}" \
+        "A beta release must be tagged ${PKG}-beta-<rc-version> at the RC commit, with bakery.toml and a checksummed binary. Check the publisher and retry."
+fi
+
 if [[ ${#not_published[@]} -gt 0 ]]; then
     fail_gate \
         "stable tag ${TAG} reuses RC commit ${COMMIT}, but the RC was never published to beta." \
-        "Missing beta artifacts under ${BETA_ROOT}/${PKG}/ for: ${not_published[*]}" \
-        "Check that the rc-release workflow for those tags went green and wrote its version directory, then retry the stable release."
+        "Missing GitHub beta release(s): ${not_published[*]}" \
+        "Check that the rc build workflow and central publisher published the Beta GitHub Release, then retry the stable release."
 fi
 
-fail_gate "stable tag ${TAG} failed the beta promotion gate for an unclassified reason; inspect the RC tags and ${BETA_ROOT}/${PKG}/ manually."
+fail_gate "stable tag ${TAG} failed the beta promotion gate for an unclassified reason; inspect the RC tags and GitHub beta releases for ${PKG} manually."
