@@ -190,14 +190,14 @@ dependencies = [
 
 [[package]]
 name = "bread-app"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "bread-utils",
 ]
 
 [[package]]
 name = "bread-capture"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "anyhow",
  "bread-utils",
@@ -207,7 +207,7 @@ dependencies = [
 
 [[package]]
 name = "bread-launcher"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "bread-utils",
  "gtk4",
@@ -216,7 +216,7 @@ dependencies = [
 
 [[package]]
 name = "bread-onnx"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "anyhow",
  "bread-utils",
@@ -231,7 +231,7 @@ dependencies = [
 
 [[package]]
 name = "bread-palette-extract"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "image",
  "serde_json",
@@ -239,7 +239,7 @@ dependencies = [
 
 [[package]]
 name = "bread-polkit"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "anyhow",
  "bread-app",
@@ -254,7 +254,7 @@ dependencies = [
 
 [[package]]
 name = "bread-screenshots"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "anyhow",
  "bread-utils",
@@ -264,7 +264,7 @@ dependencies = [
 
 [[package]]
 name = "bread-session"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "anyhow",
  "clap",
@@ -312,7 +312,7 @@ dependencies = [
 
 [[package]]
 name = "bread-utils"
-version = "0.8.2"
+version = "0.8.3"
 dependencies = [
  "bread-shared",
  "crossbeam-queue",
