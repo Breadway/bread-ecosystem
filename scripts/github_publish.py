@@ -664,7 +664,7 @@ def process_group_dev_beta(entry: dict, key: str, state: dict, token: str) -> No
         log(f"{key}: processed run {workflow_run['id']}")
 
 
-def process_stable(entry: dict, key: str, state: dict, token: str) -> None:
+def process_stable(entry: dict, key: str, state: dict, token: str) -> int:
     repo = entry["repo"]
     tags = stable_tags(repo, token)
     if key not in state:
@@ -673,8 +673,9 @@ def process_stable(entry: dict, key: str, state: dict, token: str) -> None:
         }
         save_state(state)
         log(f"{key}: baseline with {len(tags)} stable tags")
-        return
+        return 0
     published = state.setdefault(key, {}).setdefault("published", {})
+    failures = 0
     for tag in tags:
         if tag in published:
             continue
@@ -687,9 +688,11 @@ def process_stable(entry: dict, key: str, state: dict, token: str) -> None:
         try:
             publish_stable_release(entry, entry["pkg"], release, token, published)
         except ValueError as exc:
+            failures += 1
             log(f"ERROR {key} release {tag} (permanent): {exc}")
             published[tag] = {"error": str(exc)[:200]}
             save_state(state)
+    return failures
 
 
 def publish_stable_release(
@@ -740,7 +743,7 @@ def publish_stable_release(
     log(f"{repo}|{pkg}|stable: published release {tag}")
 
 
-def process_group_stable(entry: dict, key: str, state: dict, token: str) -> None:
+def process_group_stable(entry: dict, key: str, state: dict, token: str) -> int:
     repo = entry["repo"]
     tags = stable_tags(repo, token)
     if key not in state:
@@ -749,8 +752,9 @@ def process_group_stable(entry: dict, key: str, state: dict, token: str) -> None
         }
         save_state(state)
         log(f"{key}: baseline with {len(tags)} stable tags")
-        return
+        return 0
     published = state.setdefault(key, {}).setdefault("published", {})
+    failures = 0
     for tag in tags:
         if tag in published:
             continue
@@ -790,6 +794,7 @@ def process_group_stable(entry: dict, key: str, state: dict, token: str) -> None
                         commit=commit,
                     )
         except ValueError as exc:
+            failures += 1
             log(f"ERROR {key} release {tag} (permanent): {exc}")
             published[tag] = {"error": str(exc)[:200]}
             save_state(state)
@@ -797,21 +802,24 @@ def process_group_stable(entry: dict, key: str, state: dict, token: str) -> None
         published[tag] = {"at": datetime.now(timezone.utc).isoformat()}
         save_state(state)
         log(f"{key}: published release {tag}")
+    return failures
 
 
-def cycle() -> None:
+def cycle() -> int:
     config = load_json(CONFIG_PATH, {"entries": []})
     if not TOKEN:
         raise PublisherError("BREADWAY_RELEASE_TOKEN is required")
     state = load_json(STATE_PATH, {})
     if not isinstance(state, dict):
         raise PublisherError("publisher state must be a JSON object")
+    failures = 0
     for entry in config.get("entries", []):
         if entry.get("products"):
             key = f"{entry['repo']}|group:{entry['track']}"
         else:
             pkg = entry.get("pkg")
             if not pkg:
+                failures += 1
                 log(f"ERROR config entry missing pkg, skipping: {entry!r}")
                 continue
             key = f"{entry['repo']}|{pkg}|{entry['track']}"
@@ -822,28 +830,30 @@ def cycle() -> None:
         try:
             if entry.get("products"):
                 if entry["track"] == "stable":
-                    process_group_stable(entry, key, state, TOKEN)
+                    failures += process_group_stable(entry, key, state, TOKEN)
                 else:
                     process_group_dev_beta(entry, key, state, TOKEN)
             elif entry["track"] == "stable":
-                process_stable(entry, key, state, TOKEN)
+                failures += process_stable(entry, key, state, TOKEN)
             else:
                 process_dev_beta(entry, key, state, TOKEN)
         except Exception as exc:  # keep other entries moving; retry next cycle
+            failures += 1
             detail = ""
             if isinstance(exc, subprocess.CalledProcessError) and exc.stderr:
                 detail = f" stderr_tail={exc.stderr.strip().splitlines()[-3:]!r}"
             log(f"ERROR {key}: {type(exc).__name__}: {exc}{detail}")
     save_state(state)
+    return failures
 
 
 def main() -> int:
     try:
-        cycle()
+        failures = cycle()
     except PublisherError as exc:
         print(f"github_publish.py: error: {exc}", file=sys.stderr)
         return 1
-    return 0
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":
