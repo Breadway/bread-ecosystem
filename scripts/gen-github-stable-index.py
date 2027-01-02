@@ -209,6 +209,14 @@ def build_package_entry(
             raise IncompleteRelease(f"duplicate release asset {name}")
         assets[name] = asset
 
+    asset_digests: dict[str, str] = {}
+    for name, asset in assets.items():
+        digest = asset.get("digest")
+        if isinstance(digest, str) and digest.startswith("sha256:"):
+            value = digest[len("sha256:") :].lower()
+            if HEX64_RE.match(value):
+                asset_digests[name] = value
+
     cache: dict[str, bytes] = {}
 
     def bytes_for(name: str) -> bytes:
@@ -255,6 +263,14 @@ def build_package_entry(
         if sidecar_name not in assets:
             raise IncompleteRelease(f"missing sha256 sidecar for {asset_name}")
         digest = parse_sidecar(bytes_for(sidecar_name).decode("utf-8", "replace"))
+        github_digest = asset_digests.get(asset_name)
+        if github_digest is not None:
+            if digest != github_digest:
+                raise IncompleteRelease(f"sha256 sidecar mismatch for {asset_name}")
+        else:
+            actual = hashlib.sha256(bytes_for(asset_name)).hexdigest()
+            if digest != actual:
+                raise IncompleteRelease(f"sha256 sidecar mismatch for {asset_name}")
         url = github_asset_url(web_base, repo, tag, asset_name)
         return {"name": asset_name, "dl_url": url, "github_url": url, "sha256": digest}
 

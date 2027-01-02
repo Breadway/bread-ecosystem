@@ -252,36 +252,50 @@ fn fetch_verified_index(index_url: &str) -> Result<(Vec<u8>, String, Index)> {
     Ok((bytes, sig_text, index))
 }
 
-fn fetch_and_cache(cache_path: &Path, sig_cache_path: &Path, track: Track) -> Result<Index> {
-    let urls = index_urls(track);
+fn fetch_index_from_sources<F>(
+    urls: &[String],
+    mut fetch: F,
+) -> std::result::Result<(Vec<u8>, String, Index), String>
+where
+    F: FnMut(&str) -> Result<(Vec<u8>, String, Index)>,
+{
     let mut failures = Vec::new();
-    for url in &urls {
-        match fetch_verified_index(url) {
-            Ok((bytes, sig_text, index)) => {
-                bread_utils::atomic::write_atomic_bytes(cache_path, &bytes, None)
-                    .with_context(|| format!("writing cached {track} index"))?;
-                bread_utils::atomic::write_atomic_bytes(sig_cache_path, sig_text.as_bytes(), None)
-                    .with_context(|| format!("writing cached {track} index signature"))?;
-                return Ok(index);
-            }
+    for url in urls {
+        match fetch(url) {
+            Ok(result) => return Ok(result),
             Err(err) => {
                 if urls.len() > 1 {
                     eprintln!(
-                        "  warning: could not use {track} index from {url} ({err:#}), trying the next source"
+                        "  warning: could not use index source {url} ({err:#}), trying the next source"
                     );
                 }
                 failures.push(format!("{url}: {err:#}"));
             }
         }
     }
-    let detail = failures.join("; ");
-    if track == Track::Stable {
-        bail!("fetching stable index failed from all sources ({detail})")
-    } else {
-        bail!(
-            "fetching {track} index: has a {track} build been published yet? \
-             run 'bakery track set stable' to switch back ({detail})"
-        )
+    Err(failures.join("; "))
+}
+
+fn fetch_and_cache(cache_path: &Path, sig_cache_path: &Path, track: Track) -> Result<Index> {
+    let urls = index_urls(track);
+    match fetch_index_from_sources(&urls, fetch_verified_index) {
+        Ok((bytes, sig_text, index)) => {
+            bread_utils::atomic::write_atomic_bytes(cache_path, &bytes, None)
+                .with_context(|| format!("writing cached {track} index"))?;
+            bread_utils::atomic::write_atomic_bytes(sig_cache_path, sig_text.as_bytes(), None)
+                .with_context(|| format!("writing cached {track} index signature"))?;
+            Ok(index)
+        }
+        Err(detail) => {
+            if track == Track::Stable {
+                bail!("fetching stable index failed from all sources ({detail})")
+            } else {
+                bail!(
+                    "fetching {track} index: has a {track} build been published yet? \
+                     run 'bakery track set stable' to switch back ({detail})"
+                )
+            }
+        }
     }
 }
 
@@ -535,6 +549,38 @@ znmVfINB4jFDR2a4wuY8rOKlUBeSDOFjMkHYDXV3vxvAjK+r4V12ae9ZRQkfVtQ1YIEmFXbnJfbxywg+
         // Must stay exactly "index.json" so an existing warm cache from a
         // pre-track bakery binary is still used after an upgrade.
         assert_eq!(cache_path(Track::Stable).file_name().unwrap(), "index.json");
+    }
+
+    #[test]
+    fn stable_sources_fall_back_when_primary_fails() {
+        let urls = index_urls_with(Track::Stable, None);
+        let payload = br#"{"version":"1","packages":{}}"#;
+        let mut calls = Vec::new();
+        let result = fetch_index_from_sources(&urls, |url| {
+            calls.push(url.to_string());
+            if url.contains("github.io") {
+                anyhow::bail!("HTTP 404");
+            }
+            let index: Index = serde_json::from_slice(payload).unwrap();
+            Ok((payload.to_vec(), "signature".to_string(), index))
+        });
+        let (_, _, index) = result.expect("dl fallback must succeed");
+        assert!(index.packages.is_empty());
+        assert_eq!(calls.len(), 2);
+        assert!(calls[0].contains("breadway.github.io"));
+        assert!(calls[1].contains("dl.breadway.dev"));
+    }
+
+    #[test]
+    fn index_sources_report_all_failures() {
+        let urls = index_urls_with(Track::Stable, None);
+        let error = fetch_index_from_sources(&urls, |url| -> Result<(Vec<u8>, String, Index)> {
+            anyhow::bail!("failed source {url}")
+        })
+        .unwrap_err();
+        assert!(error.contains("breadway.github.io"));
+        assert!(error.contains("dl.breadway.dev"));
+        assert!(error.contains("failed source"));
     }
 
     #[test]

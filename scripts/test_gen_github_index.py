@@ -44,7 +44,13 @@ def make_release(product, tag, files, binaries=None, repo="Test/demo"):
     for name, data in files.items():
         url = f"https://assets.test/{name}"
         assets[url] = data
-        release_assets.append({"name": name, "browser_download_url": url})
+        release_assets.append(
+            {
+                "name": name,
+                "browser_download_url": url,
+                "digest": f"sha256:{sha256(data)}",
+            }
+        )
     return (
         {
             "repos": {repo: [{"tag_name": tag, "prerelease": False, "draft": False, "assets": release_assets}]},
@@ -154,6 +160,34 @@ class PackageEntryTests(unittest.TestCase):
         files["demo.service.sha256"] = (sha256(b"other") + "\n").encode()
         with self.assertRaisesRegex(generator.IncompleteRelease, "sidecar mismatch"):
             self.build(files)
+
+    def test_binary_sidecar_must_match_github_asset_digest(self):
+        files = complete_files()
+        files["demo-x86_64.sha256"] = (sha256(b"other") + "\n").encode()
+        with self.assertRaisesRegex(
+            generator.IncompleteRelease, "sidecar mismatch for demo-x86_64"
+        ):
+            self.build(files)
+
+    def test_binary_hashed_when_github_digest_is_absent(self):
+        files = complete_files()
+        release = make_release("demo", "v1.2.3", files)[0]
+        for asset in release["repos"]["Test/demo"][0]["assets"]:
+            asset.pop("digest", None)
+        client = FakeClient(release["repos"], release["assets"])
+        entry = generator.build_package_entry(
+            "demo", "Test/demo", release["repos"]["Test/demo"][0], client, "https://github.com"
+        )
+        self.assertEqual(entry["binaries"][0]["sha256"], sha256(files["demo-cli-x86_64"]))
+        files["demo-x86_64.sha256"] = (sha256(b"other") + "\n").encode()
+        release = make_release("demo", "v1.2.3", files)[0]
+        for asset in release["repos"]["Test/demo"][0]["assets"]:
+            asset.pop("digest", None)
+        client = FakeClient(release["repos"], release["assets"])
+        with self.assertRaisesRegex(generator.IncompleteRelease, "sidecar mismatch"):
+            generator.build_package_entry(
+                "demo", "Test/demo", release["repos"]["Test/demo"][0], client, "https://github.com"
+            )
 
     def test_wrong_package_name_rejects(self):
         with self.assertRaisesRegex(generator.IncompleteRelease, "names 'other'"):
@@ -321,6 +355,43 @@ class EndToEndTests(unittest.TestCase):
             text=True,
         )
         self.assertNotEqual(bad.returncode, 0)
+
+    def test_invalid_base_signature_fails_before_writing(self):
+        pub = self.root / "base.pub"
+        sec = self.root / "base.sec"
+        self.run_minisign("-G", "-W", "-p", str(pub), "-s", str(sec))
+        pubkey = next(
+            line.strip()
+            for line in pub.read_text().splitlines()
+            if line.strip() and not line.startswith("untrusted comment:")
+        )
+        base = self.root / "base.json"
+        base.write_text('{"version":"1","packages":{}}')
+        self.run_minisign("-W", "-S", "-s", str(sec), "-m", str(base), "-x", str(base) + ".minisig")
+        base.write_text('{"version":"1","packages":{"tampered":{}}}')
+        registry = self.root / "registry.toml"
+        registry.write_text('[[products]]\nname = "demo"\nrepo = "Test/demo"\n')
+        out = self.root / "bad-out" / "index.json"
+        env = dict(os.environ)
+        env.pop("GITHUB_TOKEN", None)
+        env["MINISIGN_SEC_KEY"] = str(sec)
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(SCRIPT),
+                "--registry", str(registry),
+                "--out", str(out),
+                "--base-index", base.as_uri(),
+                "--base-pubkey", pubkey,
+                "--api-url", "http://127.0.0.1:1/api",
+            ],
+            env=env,
+            capture_output=True,
+            text=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("base stable index signature verification failed", result.stderr)
+        self.assertFalse(out.exists())
 
 
 if __name__ == "__main__":

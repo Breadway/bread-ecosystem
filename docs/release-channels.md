@@ -83,9 +83,11 @@ runs every 15 minutes (and on manual dispatch), starts from the signed index
 published at `https://dl.breadway.dev/index.json`, and replaces a package entry
 when its latest stable GitHub Release contains `bakery.toml`, every binary and
 sha256 sidecar, and every declared service unit, config example, licence,
-desktop file and data archive. Migrated binary URLs point at the GitHub Release
-assets. Packages whose releases are not complete yet keep their existing
-published entry, so nothing drops out while repos migrate.
+desktop file and data archive. Binary sidecars must match the sha256 digest
+that GitHub reports for the release asset; declared files are downloaded and
+hashed locally. Migrated binary URLs point at the GitHub Release assets.
+Packages whose releases are not complete yet keep their existing published
+entry, so nothing drops out while repos migrate.
 
 The workflow verifies the base index with the pinned bakery Minisign public
 key, signs the new index with the bakery secret key stored in GitHub Actions

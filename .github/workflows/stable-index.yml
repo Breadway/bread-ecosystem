@@ -31,6 +31,7 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           BAKERY_MINISIGN_SEC_KEY: ${{ secrets.BAKERY_MINISIGN_SEC_KEY }}
           MINISIGN_SEC_KEY: ${{ runner.temp }}/bakery.minisign-sec
+          BASE_INDEX_URL: ${{ vars.STABLE_INDEX_BASE_URL || 'https://dl.breadway.dev/index.json' }}
         run: |
           set -euo pipefail
           umask 077
