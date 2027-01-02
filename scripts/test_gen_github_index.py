@@ -34,6 +34,11 @@ class FakeClient:
     def releases(self, repo):
         return self._releases.get(repo, [])
 
+    def latest_release(self, repo, product_name, track):
+        return generator.select_latest_release(
+            self._releases.get(repo, []), product_name, track
+        )
+
     def asset_bytes(self, url):
         return self._assets[url]
 
@@ -193,6 +198,66 @@ class PackageEntryTests(unittest.TestCase):
         with self.assertRaisesRegex(generator.IncompleteRelease, "names 'other'"):
             self.build(complete_files(name="other"), name="demo")
 
+    def test_beta_release_uses_per_package_tag_and_version(self):
+        files = complete_files()
+        release = make_release("demo", "demo-beta-1.2.3-rc.1", files)[0]
+        rel = release["repos"]["Test/demo"][0]
+        rel["prerelease"] = True
+        client = FakeClient(release["repos"], release["assets"])
+        entry = generator.build_package_entry(
+            "demo", "Test/demo", rel, client, "https://github.com", "beta"
+        )
+        self.assertEqual(entry["version"], "1.2.3-rc.1")
+        self.assertEqual(
+            entry["binaries"][0]["dl_url"],
+            "https://github.com/Test/demo/releases/download/demo-beta-1.2.3-rc.1/demo-cli-x86_64",
+        )
+
+    def test_dev_selection_picks_newest_timestamp_for_the_product(self):
+        old = make_release("demo", "demo-dev-1.2.3-dev.20260101000000+aaaaaaa", complete_files())[0]
+        new = make_release("demo", "demo-dev-1.2.3-dev.20260102000000+bbbbbbb", complete_files())[0]
+        other = make_release("other", "other-dev-9.9.9-dev.20990101000000+ccccccc", complete_files(name="other"))[0]
+        for release in (old, new, other):
+            release["repos"]["Test/demo"][0]["prerelease"] = True
+        releases = old["repos"]["Test/demo"] + new["repos"]["Test/demo"] + other["repos"]["Test/demo"]
+        selected = generator.select_latest_release(releases, "demo", "dev")
+        self.assertEqual(
+            selected["tag_name"], "demo-dev-1.2.3-dev.20260102000000+bbbbbbb"
+        )
+        assets = dict(old["assets"])
+        assets.update(new["assets"])
+        client = FakeClient({"Test/demo": releases}, assets)
+        index, migrated, skipped = generator.build_index(
+            [{"name": "demo", "repo": "Test/demo"}],
+            {"version": "1", "packages": {}},
+            client,
+            "https://github.com",
+            "dev",
+        )
+        self.assertEqual(migrated, ["demo"])
+        self.assertEqual(index["packages"]["demo"]["version"], "1.2.3-dev.20260102000000+bbbbbbb")
+        self.assertEqual(skipped, [])
+
+    def test_beta_index_skips_release_older_than_published_base(self):
+        release = make_release("demo", "demo-beta-1.2.3-rc.1", complete_files())[0]
+        rel = release["repos"]["Test/demo"][0]
+        rel["prerelease"] = True
+        client = FakeClient(release["repos"], release["assets"])
+        base = {
+            "version": "1",
+            "packages": {"demo": {"name": "demo", "version": "1.2.3-rc.2", "binaries": []}},
+        }
+        index, migrated, skipped = generator.build_index(
+            [{"name": "demo", "repo": "Test/demo"}],
+            base,
+            client,
+            "https://github.com",
+            "beta",
+        )
+        self.assertEqual(migrated, [])
+        self.assertEqual(index["packages"]["demo"]["version"], "1.2.3-rc.2")
+        self.assertIn("older than published 1.2.3-rc.2", dict(skipped)["demo"])
+
     def test_build_index_preserves_unmigrated_entries(self):
         demo_release = make_release("demo", "v1.2.3", complete_files())[0]
         new_release = make_release("new", "v1.2.3", complete_files(name="new"))[0]
@@ -288,10 +353,16 @@ class EndToEndTests(unittest.TestCase):
 
             def do_GET(self):
                 path = self.path.split("?", 1)[0]
+                release = {
+                    "tag_name": "v1.2.3",
+                    "prerelease": False,
+                    "draft": False,
+                    "assets": release_assets,
+                }
                 if path == "/api/repos/Test/demo/releases":
-                    payload = json.dumps([
-                        {"tag_name": "v1.2.3", "prerelease": False, "draft": False, "assets": release_assets}
-                    ]).encode()
+                    payload = json.dumps([release]).encode()
+                elif path == "/api/repos/Test/demo/releases/latest":
+                    payload = json.dumps(release).encode()
                 elif path in routes:
                     payload = routes[path]
                 else:

@@ -6,16 +6,16 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
 const DEFAULT_BASE_URL: &str = "https://dl.breadway.dev";
-const GITHUB_STABLE_BASE_URL: &str = "https://breadway.github.io/bread-ecosystem";
+const GITHUB_INDEX_BASE_URL: &str = "https://breadway.github.io/bread-ecosystem";
 const CACHE_MAX_AGE: Duration = Duration::from_secs(24 * 3600);
 
 /// Build the ordered index source URLs for `track`. An explicit
 /// `BAKERY_INDEX_BASE_URL` overrides every track for local/staging testing
 /// (e.g. serving a fake index from `python3 -m http.server`) without
 /// rebuilding bakery, same pattern as `main.rs`'s `BAKERY_BIN_DIR` override.
-/// Without the override, stable prefers the signed index on GitHub Pages and
-/// falls back to the existing dl.breadway.dev index for old and unmigrated
-/// packages. Beta and dev stay on dl.breadway.dev for now.
+/// Without the override, every track prefers its signed index on GitHub Pages
+/// and falls back to the matching dl.breadway.dev index for old and unmigrated
+/// packages.
 fn index_urls_with(track: Track, base_override: Option<&str>) -> Vec<String> {
     if let Some(base) = base_override {
         return vec![match track {
@@ -23,15 +23,18 @@ fn index_urls_with(track: Track, base_override: Option<&str>) -> Vec<String> {
             Track::Beta | Track::Dev => format!("{base}/{}/index.json", track.as_str()),
         }];
     }
-    match track {
-        Track::Stable => vec![
-            format!("{GITHUB_STABLE_BASE_URL}/index.json"),
-            format!("{DEFAULT_BASE_URL}/index.json"),
-        ],
-        Track::Beta | Track::Dev => {
-            vec![format!("{DEFAULT_BASE_URL}/{}/index.json", track.as_str())]
-        }
-    }
+    let github_path = match track {
+        Track::Stable => "index.json".to_string(),
+        Track::Beta | Track::Dev => format!("{}/index.json", track.as_str()),
+    };
+    let dl_path = match track {
+        Track::Stable => "index.json".to_string(),
+        Track::Beta | Track::Dev => format!("{}/index.json", track.as_str()),
+    };
+    vec![
+        format!("{GITHUB_INDEX_BASE_URL}/{github_path}"),
+        format!("{DEFAULT_BASE_URL}/{dl_path}"),
+    ]
 }
 
 fn index_urls(track: Track) -> Vec<String> {
@@ -600,7 +603,7 @@ znmVfINB4jFDR2a4wuY8rOKlUBeSDOFjMkHYDXV3vxvAjK+r4V12ae9ZRQkfVtQ1YIEmFXbnJfbxywg+
         assert_eq!(
             index_urls_with(Track::Stable, None),
             vec![
-                format!("{GITHUB_STABLE_BASE_URL}/index.json"),
+                format!("{GITHUB_INDEX_BASE_URL}/index.json"),
                 format!("{DEFAULT_BASE_URL}/index.json"),
             ]
         );
@@ -615,14 +618,20 @@ znmVfINB4jFDR2a4wuY8rOKlUBeSDOFjMkHYDXV3vxvAjK+r4V12ae9ZRQkfVtQ1YIEmFXbnJfbxywg+
     }
 
     #[test]
-    fn beta_and_dev_urls_are_track_prefixed_and_stay_on_dl() {
+    fn beta_and_dev_prefer_github_pages_and_keep_dl_fallback() {
         assert_eq!(
             index_urls_with(Track::Beta, None),
-            vec![format!("{DEFAULT_BASE_URL}/beta/index.json")]
+            vec![
+                format!("{GITHUB_INDEX_BASE_URL}/beta/index.json"),
+                format!("{DEFAULT_BASE_URL}/beta/index.json"),
+            ]
         );
         assert_eq!(
             index_urls_with(Track::Dev, None),
-            vec![format!("{DEFAULT_BASE_URL}/dev/index.json")]
+            vec![
+                format!("{GITHUB_INDEX_BASE_URL}/dev/index.json"),
+                format!("{DEFAULT_BASE_URL}/dev/index.json"),
+            ]
         );
     }
 

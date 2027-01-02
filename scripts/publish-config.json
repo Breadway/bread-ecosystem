@@ -1,0 +1,644 @@
+{
+ "entries": [
+  {
+   "artifact": "breadboard-staging",
+   "group": "breadboard",
+   "products": [
+    "breadboard-cli",
+    "breadboard-desktop"
+   ],
+   "promotion": false,
+   "repo": "Breadway/breadboard",
+   "track": "dev",
+   "workflow": "dev-release-build.yml"
+  },
+  {
+   "artifact": "breadboard-staging",
+   "group": "breadboard",
+   "products": [
+    "breadboard-cli",
+    "breadboard-desktop"
+   ],
+   "promotion": false,
+   "repo": "Breadway/breadboard",
+   "track": "beta",
+   "workflow": "rc-release-build.yml"
+  },
+  {
+   "artifact": "breadboard-staging.zip",
+   "group": "breadboard",
+   "products": [
+    "breadboard-cli",
+    "breadboard-desktop"
+   ],
+   "promotion": false,
+   "repo": "Breadway/breadboard",
+   "track": "stable"
+  },
+  {
+   "artifact": "egress-gui-dev-binaries",
+   "pkg": "egress-gui",
+   "repo": "Breadway/egress",
+   "track": "dev",
+   "workflow": "dev-release-build.yml"
+  },
+  {
+   "pkg": "egress-gui",
+   "promotion": false,
+   "repo": "Breadway/egress",
+   "repo_files": {
+    "bakery.toml": "bakery.toml",
+    "egress-gui.desktop": "packaging/egress-gui.desktop"
+   },
+   "track": "stable"
+  },
+  {
+   "artifact": "bakery-dev-binaries",
+   "pkg": "bakery",
+   "repo": "Breadway/bread-ecosystem",
+   "sign_binaries": [
+    "bakery-x86_64"
+   ],
+   "symbols_artifact": "bakery-dev-symbols",
+   "track": "dev",
+   "workflow": "dev-bakery-build.yml"
+  },
+  {
+   "artifact": "bakery-binaries",
+   "pkg": "bakery",
+   "repo": "Breadway/bread-ecosystem",
+   "sign_binaries": [
+    "bakery-x86_64"
+   ],
+   "symbols_artifact": "bakery-symbols",
+   "track": "beta",
+   "workflow": "rc-bakery-build.yml"
+  },
+  {
+   "asset_prefixes": [
+    "bakery-",
+    "bakery.unstripped"
+   ],
+   "pkg": "bakery",
+   "repo": "Breadway/bread-ecosystem",
+   "repo_files": {
+    "bakery.toml": "bakery.toml"
+   },
+   "sign_binaries": [
+    "bakery-x86_64"
+   ],
+   "symbols": true,
+   "track": "stable"
+  },
+  {
+   "artifact": "bread-theme-dev-binaries",
+   "pkg": "bread-theme",
+   "repo": "Breadway/bread-ecosystem",
+   "sign_binaries": [
+    "bread-theme-x86_64"
+   ],
+   "track": "dev",
+   "workflow": "dev-bread-theme-build.yml"
+  },
+  {
+   "artifact": "bread-theme-binaries",
+   "pkg": "bread-theme",
+   "repo": "Breadway/bread-ecosystem",
+   "sign_binaries": [
+    "bread-theme-x86_64"
+   ],
+   "track": "beta",
+   "workflow": "rc-bread-theme-build.yml"
+  },
+  {
+   "asset_prefixes": [
+    "bread-theme-"
+   ],
+   "pkg": "bread-theme",
+   "repo": "Breadway/bread-ecosystem",
+   "repo_files": {
+    "LICENSE": "bread-theme/LICENSE",
+    "bakery.toml": "bread-theme/bakery.toml"
+   },
+   "sign_binaries": [
+    "bread-theme-x86_64"
+   ],
+   "track": "stable"
+  },
+  {
+   "artifact": "bread-auth-dev-binaries",
+   "pkg": "bread-auth",
+   "repo": "Breadway/bread-ecosystem",
+   "symbols_artifact": "bread-auth-dev-symbols",
+   "track": "dev",
+   "workflow": "dev-bread-auth-build.yml"
+  },
+  {
+   "artifact": "bread-auth-binaries",
+   "pkg": "bread-auth",
+   "repo": "Breadway/bread-ecosystem",
+   "symbols_artifact": "bread-auth-symbols",
+   "track": "beta",
+   "workflow": "rc-bread-auth-build.yml"
+  },
+  {
+   "artifact": "breadpad-dev-binaries",
+   "pkg": "breadpad",
+   "repo": "Breadway/breadpad",
+   "symbols_artifact": "breadpad-dev-symbols",
+   "track": "dev",
+   "workflow": "dev-release-build.yml"
+  },
+  {
+   "artifact": "breadarr-binaries",
+   "pkg": "breadarr",
+   "repo": "Breadway/breadarr",
+   "track": "beta",
+   "workflow": "rc-release-build.yml"
+  },
+  {
+   "pkg": "breadarr",
+   "repo": "Breadway/breadarr",
+   "track": "stable"
+  },
+  {
+   "artifact": "breadarr-dev-binaries",
+   "pkg": "breadarr",
+   "repo": "Breadway/breadarr",
+   "track": "dev",
+   "workflow": "dev-release-build.yml"
+  },
+  {
+   "artifact": "breadshot-dev-binaries",
+   "pkg": "breadshot",
+   "repo": "Breadway/breadshot",
+   "symbols_artifact": "breadshot-dev-symbols",
+   "track": "dev",
+   "workflow": "dev-release-build.yml"
+  },
+  {
+   "artifact": "breadpaper-dev-binaries",
+   "pkg": "breadpaper",
+   "repo": "Breadway/breadpaper",
+   "symbols_artifact": "breadpaper-dev-symbols",
+   "track": "dev",
+   "workflow": "dev-release-build.yml"
+  },
+  {
+   "artifact": "breadcast-dev-binaries",
+   "pkg": "breadcast",
+   "repo": "Breadway/breadcast",
+   "track": "dev",
+   "workflow": "dev-release-build.yml"
+  },
+  {
+   "artifact": "breadram-dev-binaries",
+   "pkg": "breadram",
+   "repo": "Breadway/breadram",
+   "symbols_artifact": "breadram-dev-symbols",
+   "track": "dev",
+   "workflow": "dev-release-build.yml"
+  },
+  {
+   "artifact": "crustd-dev-binaries",
+   "pkg": "crustd",
+   "repo": "Breadway/crustd",
+   "track": "dev",
+   "workflow": "dev-release-build.yml"
+  },
+  {
+   "artifact": "breadbar-dev-binaries",
+   "pkg": "breadbar",
+   "repo": "Breadway/breadbar",
+   "symbols_artifact": "breadbar-dev-symbols",
+   "track": "dev",
+   "workflow": "dev-release-build.yml"
+  },
+  {
+   "artifact": "breadbar-binaries",
+   "pkg": "breadbar",
+   "repo": "Breadway/breadbar",
+   "symbols_artifact": "breadbar-symbols",
+   "track": "beta",
+   "workflow": "rc-release-build.yml"
+  },
+  {
+   "artifact": "breadbox-dev-binaries",
+   "pkg": "breadbox",
+   "repo": "Breadway/breadbox",
+   "symbols_artifact": "breadbox-dev-symbols",
+   "track": "dev",
+   "workflow": "dev-release-build.yml"
+  },
+  {
+   "artifact": "breadbox-binaries",
+   "pkg": "breadbox",
+   "repo": "Breadway/breadbox",
+   "symbols_artifact": "breadbox-symbols",
+   "track": "beta",
+   "workflow": "rc-release-build.yml"
+  },
+  {
+   "artifact": "breadclip-dev-binaries",
+   "pkg": "breadclip",
+   "repo": "Breadway/breadclip",
+   "symbols_artifact": "breadclip-dev-symbols",
+   "track": "dev",
+   "workflow": "dev-release-build.yml"
+  },
+  {
+   "artifact": "breadclip-binaries",
+   "pkg": "breadclip",
+   "repo": "Breadway/breadclip",
+   "symbols_artifact": "breadclip-symbols",
+   "track": "beta",
+   "workflow": "rc-release-build.yml"
+  },
+  {
+   "artifact": "breadhelp-dev-binaries",
+   "pkg": "breadhelp",
+   "repo": "Breadway/breadhelp",
+   "symbols_artifact": "breadhelp-dev-symbols",
+   "track": "dev",
+   "workflow": "dev-release-build.yml"
+  },
+  {
+   "artifact": "breadhelp-binaries",
+   "pkg": "breadhelp",
+   "repo": "Breadway/breadhelp",
+   "symbols_artifact": "breadhelp-symbols",
+   "track": "beta",
+   "workflow": "rc-release-build.yml"
+  },
+  {
+   "artifact": "breadsearch-dev-binaries",
+   "pkg": "breadsearch",
+   "repo": "Breadway/breadsearch",
+   "symbols_artifact": "breadsearch-dev-symbols",
+   "track": "dev",
+   "workflow": "dev-release-build.yml"
+  },
+  {
+   "artifact": "breadsearch-binaries",
+   "pkg": "breadsearch",
+   "repo": "Breadway/breadsearch",
+   "symbols_artifact": "breadsearch-symbols",
+   "track": "beta",
+   "workflow": "rc-release-build.yml"
+  },
+  {
+   "artifact": "bos-settings-dev-binaries",
+   "pkg": "bos-settings",
+   "repo": "Breadway/bos-settings",
+   "symbols_artifact": "bos-settings-dev-symbols",
+   "track": "dev",
+   "workflow": "dev-release-build.yml"
+  },
+  {
+   "artifact": "bos-settings-binaries",
+   "pkg": "bos-settings",
+   "repo": "Breadway/bos-settings",
+   "symbols_artifact": "bos-settings-symbols",
+   "track": "beta",
+   "workflow": "rc-release-build.yml"
+  },
+  {
+   "artifact": "bread-dev-binaries",
+   "pkg": "bread",
+   "repo": "Breadway/bread",
+   "symbols_artifact": "bread-dev-symbols",
+   "track": "dev",
+   "workflow": "dev-release-build.yml"
+  },
+  {
+   "artifact": "bread-binaries",
+   "pkg": "bread",
+   "repo": "Breadway/bread",
+   "symbols_artifact": "bread-symbols",
+   "track": "beta",
+   "workflow": "rc-release-build.yml"
+  },
+  {
+   "artifact": "breadcrumbs-dev-binaries",
+   "pkg": "breadcrumbs",
+   "repo": "Breadway/breadcrumbs",
+   "symbols_artifact": "breadcrumbs-dev-symbols",
+   "track": "dev",
+   "workflow": "dev-release-build.yml"
+  },
+  {
+   "artifact": "breadcrumbs-binaries",
+   "pkg": "breadcrumbs",
+   "repo": "Breadway/breadcrumbs",
+   "symbols_artifact": "breadcrumbs-symbols",
+   "track": "beta",
+   "workflow": "rc-release-build.yml"
+  },
+  {
+   "artifact": "breadpad-binaries",
+   "pkg": "breadpad",
+   "repo": "Breadway/breadpad",
+   "symbols_artifact": "breadpad-symbols",
+   "track": "beta",
+   "workflow": "rc-release-build.yml"
+  },
+  {
+   "artifact": "breadshot-binaries",
+   "pkg": "breadshot",
+   "repo": "Breadway/breadshot",
+   "symbols_artifact": "breadshot-symbols",
+   "track": "beta",
+   "workflow": "rc-release-build.yml"
+  },
+  {
+   "artifact": "breadpaper-binaries",
+   "pkg": "breadpaper",
+   "repo": "Breadway/breadpaper",
+   "symbols_artifact": "breadpaper-symbols",
+   "track": "beta",
+   "workflow": "rc-release-build.yml"
+  },
+  {
+   "artifact": "breadcast-binaries",
+   "pkg": "breadcast",
+   "repo": "Breadway/breadcast",
+   "track": "beta",
+   "workflow": "beta-release-build.yml"
+  },
+  {
+   "artifact": "breadram-binaries",
+   "pkg": "breadram",
+   "repo": "Breadway/breadram",
+   "symbols_artifact": "breadram-symbols",
+   "track": "beta",
+   "workflow": "rc-release-build.yml"
+  },
+  {
+   "pkg": "breadpad",
+   "repo": "Breadway/breadpad",
+   "symbols": true,
+   "track": "stable"
+  },
+  {
+   "pkg": "breadshot",
+   "repo": "Breadway/breadshot",
+   "symbols": true,
+   "track": "stable"
+  },
+  {
+   "pkg": "breadpaper",
+   "repo": "Breadway/breadpaper",
+   "symbols": true,
+   "track": "stable"
+  },
+  {
+   "pkg": "breadcast",
+   "repo": "Breadway/breadcast",
+   "track": "stable"
+  },
+  {
+   "pkg": "breadram",
+   "repo": "Breadway/breadram",
+   "symbols": true,
+   "track": "stable"
+  },
+  {
+   "pkg": "breadbar",
+   "repo": "Breadway/breadbar",
+   "symbols": true,
+   "track": "stable"
+  },
+  {
+   "pkg": "breadbox",
+   "repo": "Breadway/breadbox",
+   "symbols": true,
+   "track": "stable"
+  },
+  {
+   "pkg": "breadclip",
+   "repo": "Breadway/breadclip",
+   "symbols": true,
+   "track": "stable"
+  },
+  {
+   "pkg": "breadhelp",
+   "repo": "Breadway/breadhelp",
+   "symbols": true,
+   "track": "stable"
+  },
+  {
+   "pkg": "breadsearch",
+   "repo": "Breadway/breadsearch",
+   "symbols": true,
+   "track": "stable"
+  },
+  {
+   "pkg": "bos-settings",
+   "repo": "Breadway/bos-settings",
+   "symbols": true,
+   "track": "stable"
+  },
+  {
+   "pkg": "crustd",
+   "repo": "Breadway/crustd",
+   "track": "stable"
+  },
+  {
+   "pkg": "bread",
+   "repo": "Breadway/bread",
+   "symbols": true,
+   "track": "stable"
+  },
+  {
+   "pkg": "breadcrumbs",
+   "repo": "Breadway/breadcrumbs",
+   "symbols": true,
+   "track": "stable"
+  },
+  {
+   "artifact": "mcps-dev-binaries",
+   "group": "mcps",
+   "products": [
+    "bread-mcp",
+    "breadboard-mcp",
+    "bridge-designer-mcp",
+    "cups-mcp",
+    "desktop-control-mcp",
+    "forgejo-mcp",
+    "klipper-mcp",
+    "mcp-3d-modeler",
+    "mcp-agent",
+    "nextcloud-mcp",
+    "opencode-agents-mcp",
+    "qbittorrent-mcp",
+    "tailscale-mcp"
+   ],
+   "promotion": false,
+   "repo": "Breadway/bread-ecosystem",
+   "track": "dev",
+   "workflow": "dev-mcps-build.yml"
+  },
+  {
+   "artifact": "breadbin-dev-binaries",
+   "pkg": "breadbin",
+   "repo": "Breadway/breadbin",
+   "symbols_artifact": "breadbin-dev-symbols",
+   "track": "dev",
+   "workflow": "dev-release-build.yml"
+  },
+  {
+   "artifact": "breadbin-binaries",
+   "pkg": "breadbin",
+   "repo": "Breadway/breadbin",
+   "symbols_artifact": "breadbin-symbols",
+   "track": "beta",
+   "workflow": "rc-release-build.yml"
+  },
+  {
+   "pkg": "breadbin",
+   "repo": "Breadway/breadbin",
+   "symbols": true,
+   "track": "stable"
+  },
+  {
+   "artifact": "breadcalc-dev-binaries",
+   "pkg": "breadcalc",
+   "repo": "Breadway/breadcalc",
+   "symbols_artifact": "breadcalc-dev-symbols",
+   "track": "dev",
+   "workflow": "dev-release-build.yml"
+  },
+  {
+   "artifact": "breadcalc-binaries",
+   "pkg": "breadcalc",
+   "repo": "Breadway/breadcalc",
+   "symbols_artifact": "breadcalc-symbols",
+   "track": "beta",
+   "workflow": "rc-release-build.yml"
+  },
+  {
+   "pkg": "breadcalc",
+   "repo": "Breadway/breadcalc",
+   "symbols": true,
+   "track": "stable"
+  },
+  {
+   "artifact": "breadedit-dev-binaries",
+   "pkg": "breadedit",
+   "repo": "Breadway/breadedit",
+   "symbols_artifact": "breadedit-dev-symbols",
+   "track": "dev",
+   "workflow": "dev-release-build.yml"
+  },
+  {
+   "artifact": "breadedit-binaries",
+   "pkg": "breadedit",
+   "repo": "Breadway/breadedit",
+   "symbols_artifact": "breadedit-symbols",
+   "track": "beta",
+   "workflow": "rc-release-build.yml"
+  },
+  {
+   "pkg": "breadedit",
+   "repo": "Breadway/breadedit",
+   "symbols": true,
+   "track": "stable"
+  },
+  {
+   "artifact": "breadcode-dev-binaries",
+   "pkg": "breadcode",
+   "repo": "Breadway/breadcode",
+   "symbols_artifact": "breadcode-dev-symbols",
+   "track": "dev",
+   "workflow": "dev-release-build.yml"
+  },
+  {
+   "artifact": "breadcode-binaries",
+   "pkg": "breadcode",
+   "repo": "Breadway/breadcode",
+   "symbols_artifact": "breadcode-symbols",
+   "track": "beta",
+   "workflow": "rc-release-build.yml"
+  },
+  {
+   "pkg": "breadcode",
+   "repo": "Breadway/breadcode",
+   "symbols": true,
+   "track": "stable"
+  },
+  {
+   "artifact": "knead-dev-binaries",
+   "pkg": "knead",
+   "repo": "Breadway/knead",
+   "symbols_artifact": "knead-dev-symbols",
+   "track": "dev",
+   "workflow": "dev-release-build.yml"
+  },
+  {
+   "artifact": "knead-binaries",
+   "pkg": "knead",
+   "repo": "Breadway/knead",
+   "symbols_artifact": "knead-symbols",
+   "track": "beta",
+   "workflow": "rc-release-build.yml"
+  },
+  {
+   "pkg": "knead",
+   "repo": "Breadway/knead",
+   "symbols": true,
+   "track": "stable"
+  },
+  {
+   "artifact": "breadpair-binaries",
+   "pkg": "breadpair",
+   "repo": "Breadway/breadpair",
+   "symbols_artifact": "breadpair-symbols",
+   "track": "beta",
+   "workflow": "rc-release-build.yml"
+  },
+  {
+   "pkg": "breadpair",
+   "repo": "Breadway/breadpair",
+   "symbols": true,
+   "track": "stable"
+  },
+  {
+   "artifact": "breadpair-dev-binaries",
+   "pkg": "breadpair",
+   "repo": "Breadway/breadpair",
+   "symbols_artifact": "breadpair-dev-symbols",
+   "track": "dev",
+   "workflow": "dev-release-build.yml"
+  },
+  {
+   "artifact": "breadweb-dev-binaries",
+   "pkg": "breadweb",
+   "repo": "Breadway/breadweb",
+   "symbols_artifact": "breadweb-dev-symbols",
+   "track": "dev",
+   "workflow": "dev-release-build.yml"
+  },
+  {
+   "artifact": "breadview-dev-binaries",
+   "pkg": "breadview",
+   "repo": "Breadway/breadview",
+   "symbols_artifact": "breadview-dev-symbols",
+   "track": "dev",
+   "workflow": "dev-release-build.yml"
+  },
+  {
+   "artifact": "breadview-binaries",
+   "pkg": "breadview",
+   "repo": "Breadway/breadview",
+   "symbols_artifact": "breadview-symbols",
+   "track": "beta",
+   "workflow": "rc-release-build.yml"
+  },
+  {
+   "pkg": "breadview",
+   "repo": "Breadway/breadview",
+   "symbols": true,
+   "track": "stable"
+  }
+ ]
+}

@@ -1,21 +1,24 @@
 #!/usr/bin/env python3
-"""Build the signed stable index from complete GitHub Release assets.
+"""Build a signed stable, beta or dev index from GitHub Release assets.
 
-The published index at https://dl.breadway.dev stays unchanged for old
-clients. This script builds the next stable index for GitHub Pages:
+The published indexes at https://dl.breadway.dev stay unchanged for old
+clients. This script builds the next track index for GitHub Pages:
 
-- Start with the currently published stable index and keep every package
-  entry unless the package has a complete stable GitHub Release.
+- Start with the currently published dl track index and keep every package
+  entry unless the package has a complete GitHub Release for the track.
 - A release is complete when it carries bakery.toml, every binary with its
   .sha256 sidecar, and every file declared in bakery.toml (services, config
   example, licence, desktop entry, data archive). Its binary URLs then point
   at the GitHub Release assets.
+- Stable releases use vX.Y.Z tags. Beta releases use
+  <package>-beta-<version> tags. Dev releases use <package>-dev-<version>
+  tags.
 - The base index is verified with the pinned bakery Minisign public key
   before anything is merged. The result is signed with MINISIGN_SEC_KEY.
 
 Exit non-zero on network errors, an invalid base signature, or a signing
 failure. Incomplete legacy releases are skipped with a warning so their
-existing Hestia-backed entries stay available.
+existing entries stay available.
 """
 from __future__ import annotations
 
@@ -45,7 +48,10 @@ USER_AGENT = "breadway-stable-index"
 MAX_ASSET_BYTES = 128 * 1024 * 1024
 STABLE_TAG_RE = re.compile(r"^v(\d+)\.(\d+)\.(\d+)$")
 VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:$|[-+])")
+RC_VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)-rc\.(\d+)$")
+DEV_VERSION_RE = re.compile(r"^(\d+)\.(\d+)\.(\d+)-dev\.(\d{14})\+([0-9a-f]{7,40})$")
 HEX64_RE = re.compile(r"^[0-9a-f]{64}$")
+TRACKS = ("stable", "beta", "dev")
 
 
 class IncompleteRelease(Exception):
@@ -65,6 +71,64 @@ class GitHubClient:
         self.api_base = api_base.rstrip("/")
         self.token = token
         self._releases: dict[str, list[dict[str, Any]]] = {}
+
+    def release_by_tag(self, repo: str, tag: str) -> dict[str, Any] | None:
+        encoded = urllib.parse.quote(tag, safe="")
+        url = f"{self.api_base}/repos/{repo}/releases/tags/{encoded}"
+        try:
+            release = http_get_json(url, token=self.token)
+        except FetchError as exc:
+            if exc.status == 404:
+                return None
+            raise
+        return release if isinstance(release, dict) else None
+
+    def latest_release(
+        self, repo: str, product_name: str, track: str
+    ) -> dict[str, Any] | None:
+        if track == "stable":
+            url = f"{self.api_base}/repos/{repo}/releases/latest"
+            try:
+                release = http_get_json(url, token=self.token)
+            except FetchError as exc:
+                if exc.status == 404:
+                    return None
+                raise
+            if not isinstance(release, dict):
+                return None
+            if release.get("draft") or release.get("prerelease"):
+                return None
+            if release_version_for(product_name, track, release.get("tag_name") or "") is None:
+                return None
+            return release
+        prefix = urllib.parse.quote(f"tags/{product_name}-{track}-", safe="/-")
+        url = f"{self.api_base}/repos/{repo}/git/matching-refs/{prefix}"
+        try:
+            refs = http_get_json(url, token=self.token)
+        except FetchError as exc:
+            if exc.status == 404:
+                return None
+            raise
+        if not isinstance(refs, list):
+            raise FetchError(f"unexpected matching-refs response from {url}")
+        candidates: list[tuple[tuple, str]] = []
+        for ref in refs:
+            if not isinstance(ref, dict):
+                continue
+            ref_name = ref.get("ref") or ""
+            if not ref_name.startswith("refs/tags/"):
+                continue
+            tag = ref_name[len("refs/tags/") :]
+            version = release_version_for(product_name, track, tag)
+            if version is None:
+                continue
+            key = track_version_key(track, version)
+            if key is not None:
+                candidates.append((key, tag))
+        if not candidates:
+            return None
+        candidates.sort(reverse=True)
+        return self.release_by_tag(repo, candidates[0][1])
 
     def releases(self, repo: str) -> list[dict[str, Any]]:
         if repo in self._releases:
@@ -152,6 +216,68 @@ def version_tuple(version: str) -> tuple[int, int, int] | None:
     return tuple(int(part) for part in match.groups())  # type: ignore[return-value]
 
 
+def track_version_key(track: str, version: str) -> tuple | None:
+    if track == "stable":
+        return version_tuple(version)
+    if track == "beta":
+        match = RC_VERSION_RE.fullmatch(version or "")
+        if not match:
+            return None
+        return tuple(int(part) for part in match.groups())
+    if track == "dev":
+        match = DEV_VERSION_RE.fullmatch(version or "")
+        if not match:
+            return None
+        major, minor, patch, stamp, sha = match.groups()
+        return (int(major), int(minor), int(patch), int(stamp), sha)
+    return None
+
+
+def release_version_for(product_name: str, track: str, tag: str) -> str | None:
+    if not isinstance(tag, str) or not tag:
+        return None
+    if track == "stable":
+        return tag[1:] if stable_version(tag) is not None else None
+    if track == "beta":
+        prefix = f"{product_name}-beta-"
+        if not tag.startswith(prefix):
+            return None
+        version = tag[len(prefix) :]
+        return version if RC_VERSION_RE.fullmatch(version) else None
+    if track == "dev":
+        prefix = f"{product_name}-dev-"
+        if not tag.startswith(prefix):
+            return None
+        version = tag[len(prefix) :]
+        return version if DEV_VERSION_RE.fullmatch(version) else None
+    return None
+
+
+def select_latest_release(
+    releases: list[dict[str, Any]], product_name: str, track: str
+) -> dict[str, Any] | None:
+    candidates: list[tuple[tuple, str, dict[str, Any]]] = []
+    for release in releases:
+        if not isinstance(release, dict):
+            continue
+        if release.get("draft"):
+            continue
+        if track == "stable" and release.get("prerelease"):
+            continue
+        tag = release.get("tag_name") or ""
+        version = release_version_for(product_name, track, tag)
+        if version is None:
+            continue
+        key = track_version_key(track, version)
+        if key is None:
+            continue
+        candidates.append((key, tag, release))
+    if not candidates:
+        return None
+    candidates.sort(key=lambda item: (item[0], item[1]), reverse=True)
+    return candidates[0][2]
+
+
 def select_latest_stable(releases: list[dict[str, Any]]) -> dict[str, Any] | None:
     candidates: list[tuple[tuple[int, int, int], str, dict[str, Any]]] = []
     for release in releases:
@@ -192,11 +318,12 @@ def build_package_entry(
     release: dict[str, Any],
     client: GitHubClient | Any,
     web_base: str,
+    track: str = "stable",
 ) -> dict[str, Any]:
     tag = release.get("tag_name") or ""
-    tag_version = stable_version(tag)
-    if tag_version is None:
-        raise IncompleteRelease(f"release tag {tag!r} is not a stable version")
+    version = release_version_for(product_name, track, tag)
+    if version is None:
+        raise IncompleteRelease(f"release tag {tag!r} is not a valid {track} release tag")
 
     assets: dict[str, dict[str, Any]] = {}
     for asset in release.get("assets") or []:
@@ -355,7 +482,7 @@ def build_package_entry(
             result[key + "_sha256"] = None
 
     result["name"] = product_name
-    result["version"] = tag[1:]
+    result["version"] = version
     result["binaries"] = binaries
     return result
 
@@ -365,6 +492,7 @@ def build_index(
     base_index: dict[str, Any],
     client: GitHubClient | Any,
     web_base: str,
+    track: str = "stable",
 ) -> tuple[dict[str, Any], list[str], list[tuple[str, str]]]:
     base_packages = base_index.get("packages")
     if not isinstance(base_packages, dict):
@@ -376,15 +504,21 @@ def build_index(
     for product in products:
         name = product["name"]
         repo = product["repo"]
-        release = select_latest_stable(client.releases(repo))
+        if hasattr(client, "latest_release"):
+            release = client.latest_release(repo, name, track)
+        else:
+            release = select_latest_release(client.releases(repo), name, track)
         if release is None:
-            skipped.append((name, "no stable GitHub Release"))
+            skipped.append((name, f"no {track} GitHub Release"))
             continue
         tag = release.get("tag_name") or ""
-        tag_version = stable_version(tag)
+        version = release_version_for(name, track, tag)
+        tag_version = track_version_key(track, version) if version else None
         base_pkg = packages.get(name)
         base_version = (
-            version_tuple(base_pkg.get("version", "")) if isinstance(base_pkg, dict) else None
+            track_version_key(track, base_pkg.get("version", ""))
+            if isinstance(base_pkg, dict)
+            else None
         )
         if base_version is not None and tag_version is not None and tag_version < base_version:
             skipped.append((name, f"GitHub Release {tag} is older than published {base_pkg['version']}"))
@@ -398,7 +532,7 @@ def build_index(
             skipped.append((name, f"GitHub Release {tag} has no bakery.toml asset"))
             continue
         try:
-            entry = build_package_entry(name, repo, release, client, web_base)
+            entry = build_package_entry(name, repo, release, client, web_base, track)
         except IncompleteRelease as exc:
             skipped.append((name, f"GitHub Release {tag}: {exc}"))
             continue
@@ -414,7 +548,9 @@ def build_index(
     return index, migrated, skipped
 
 
-def verify_signature(message_path: Path, signature_path: Path, pubkey: str) -> None:
+def verify_signature(
+    message_path: Path, signature_path: Path, pubkey: str, label: str = "stable"
+) -> None:
     if shutil.which("minisign") is None:
         raise RuntimeError("minisign is required to verify the base index")
     result = subprocess.run(
@@ -434,10 +570,12 @@ def verify_signature(message_path: Path, signature_path: Path, pubkey: str) -> N
     )
     if result.returncode != 0:
         detail = result.stderr.strip() or result.stdout.strip() or "unknown error"
-        raise RuntimeError(f"base stable index signature verification failed: {detail}")
+        raise RuntimeError(f"base {label} index signature verification failed: {detail}")
 
 
-def fetch_base_index(url: str, sig_url: str, pubkey: str) -> dict[str, Any]:
+def fetch_base_index(
+    url: str, sig_url: str, pubkey: str, label: str = "stable"
+) -> dict[str, Any]:
     index_bytes = http_get(url)
     sig_bytes = http_get(sig_url)
     with tempfile.TemporaryDirectory(prefix="bread-base-index-") as tmp:
@@ -445,7 +583,7 @@ def fetch_base_index(url: str, sig_url: str, pubkey: str) -> dict[str, Any]:
         sig_path = Path(tmp) / "index.json.minisig"
         message_path.write_bytes(index_bytes)
         sig_path.write_bytes(sig_bytes)
-        verify_signature(message_path, sig_path, pubkey)
+        verify_signature(message_path, sig_path, pubkey, label)
     try:
         parsed = json.loads(index_bytes.decode("utf-8"))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -483,9 +621,8 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--out", type=Path, default=Path("index.json"))
     parser.add_argument("--registry", type=Path, default=REGISTRY_PATH)
-    parser.add_argument(
-        "--base-index", default=os.environ.get("BASE_INDEX_URL", DEFAULT_BASE_INDEX)
-    )
+    parser.add_argument("--track", choices=TRACKS, default="stable")
+    parser.add_argument("--base-index", default=None)
     parser.add_argument("--base-sig", default=os.environ.get("BASE_INDEX_SIG_URL", ""))
     parser.add_argument("--base-pubkey", default=BAKERY_PUBKEY)
     parser.add_argument(
@@ -502,12 +639,32 @@ def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
     try:
         products = read_registry(args.registry)
-        base_sig = args.base_sig or (args.base_index + ".minisig")
-        print(f"base index: {args.base_index}", file=sys.stderr)
-        base_index = fetch_base_index(args.base_index, base_sig, args.base_pubkey)
+        track = args.track
+        if args.base_index:
+            base_index_url = args.base_index
+        else:
+            env_names = {
+                "stable": "STABLE_INDEX_BASE_URL",
+                "beta": "BETA_INDEX_BASE_URL",
+                "dev": "DEV_INDEX_BASE_URL",
+            }
+            fallback = (
+                DEFAULT_BASE_INDEX
+                if track == "stable"
+                else f"https://dl.breadway.dev/{track}/index.json"
+            )
+            if track == "stable":
+                base_index_url = os.environ.get("BASE_INDEX_URL") or os.environ.get(
+                    env_names[track]
+                ) or fallback
+            else:
+                base_index_url = os.environ.get(env_names[track]) or fallback
+        base_sig = args.base_sig or (base_index_url + ".minisig")
+        print(f"base {track} index: {base_index_url}", file=sys.stderr)
+        base_index = fetch_base_index(base_index_url, base_sig, args.base_pubkey, track)
         client = GitHubClient(args.api_url, token=os.environ.get("GITHUB_TOKEN"))
         index, migrated, skipped = build_index(
-            products, base_index, client, args.web_url
+            products, base_index, client, args.web_url, track
         )
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(json.dumps(index, indent=2) + "\n", encoding="utf-8")

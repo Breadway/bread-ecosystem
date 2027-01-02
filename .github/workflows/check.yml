@@ -77,8 +77,11 @@ jobs:
       - name: dev-deps script regression
         run: bash scripts/test-dev-deps.sh
 
-      - name: stable GitHub index generator tests
+      - name: GitHub index generator tests
         run: python3 -m unittest scripts/test_gen_github_index.py
+
+      - name: bakery GitHub publisher tests
+        run: python3 -m unittest scripts/test_github_publish.py
 
       - name: fmt
         run: cargo fmt --all -- --check

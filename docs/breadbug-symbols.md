@@ -16,14 +16,24 @@ produces reports, but their stacks cannot be read or grouped across versions.
    debug = "line-tables-only"
    ```
    (Symbols are stripped from what ships, see step 3.)
-2. Before `strip`, publish the symbols:
+2. Before `strip`, extract the symbols:
    ```sh
    scripts/publish-symbols.sh target/release/<bin> ...
    ```
    This copies only the debug sections (`objcopy --only-keep-debug`) to
-   `$BREADBUG_SYMBOL_DIR/<xx>/<build-id>.debug` (default
-   `/srv/breadbug-symbols`, on the same host as the `dl` store).
+   `$BREADBUG_SYMBOL_DIR/<xx>/<build-id>.debug`. The central GitHub publisher
+   runs this with a temporary directory, then uploads each file to a public
+   GitHub Release in `Breadway/breadbug-symbols` tagged `symbols-<xx>` as the
+   asset `<build-id>.debug`.
 3. Then strip and ship as before.
+
+breadbug-server looks for `<xx>/<build-id>.debug` in its local symbol
+directory first (the legacy read-only `/srv/breadbug-symbols` fallback),
+ then in its local cache, then downloads it from
+`https://github.com/Breadway/breadbug-symbols/releases/download/<xx>/<build-id>.debug`
+when `BREADBUG_SYMBOL_BASE_URL` is set. Downloads are capped at the same size
+limit as local files, written atomically to `BREADBUG_SYMBOL_CACHE_DIR`
+(default `<data_dir>/symbol-cache`), and reused for later lookups.
 
 `publish-symbols.sh` **fails the job** if a binary has no build-id
 (`REQUIRE_BUILD_ID=0` downgrades that to a warning). It also fails the job if a
@@ -39,11 +49,15 @@ directory and renamed into place.
 Binutils (`readelf`, `objcopy`, `objdump`) must be on the publishing host. The
 script checks for them and fails with a clear message if they are missing.
 
-## Private store and permissions
+## Local publishing directory and permissions
 
-The store contains debug information for our own releases, which exposes source
-paths and internal layout. It must not be readable by other local users, and
-the script enforces this rather than trusting the caller's umask.
+The symbol directory used by `publish-symbols.sh` contains debug information
+for our own releases, which exposes source paths and internal layout. On the
+legacy host store it must not be readable by other local users, and the script
+enforces this rather than trusting the caller's umask. The GitHub publisher
+uses a temporary directory, uploads the assets, and removes the directory.
+The GitHub release assets are public and keyed by build-id, matching the public
+binaries.
 
 - The script sets `umask 027` and creates directories with mode `0750` and
   files with mode `0640`, regardless of the caller's umask.
@@ -82,10 +96,12 @@ group, so the reader can enter them and read the files. The script creates the
 shard directories with mode `0750`.
 
 breadbug-server reads `BREADBUG_SYMBOL_DIR` (default `<data>/symbols`) as a
-read-only bind mount; see its `packaging/docker-compose.yml`. Its container must
-run with the `breadbug-symbols` group (supplementary group) so the `0640`
-files are readable. The directory is not served publicly and contains only
-debug sections of our own releases.
+read-only bind mount for legacy symbols; see its
+`packaging/docker-compose.yml`. Its container must run with the
+`breadbug-symbols` group (supplementary group) so legacy `0640` files are
+readable. New symbols come from GitHub and are cached in the writable data
+volume. The legacy directory is not served publicly and contains only debug
+sections of our own releases.
 
 ## Checking a binary from an app
 
