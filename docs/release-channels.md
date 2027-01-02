@@ -67,7 +67,7 @@ not *which branch you push to*:
 
 | Track  | Index URL | Artifact root | Trigger |
 |---|---|---|---|
-| stable | `dl.breadway.dev/index.json` | `/srv/breadway-dl/<pkg>/<ver>/` | push tag `vX.Y.Z`, only once the beta gate passes |
+| stable | `breadway.github.io/bread-ecosystem/index.json` with fallback `dl.breadway.dev/index.json` | `/srv/breadway-dl/<pkg>/<ver>/` and GitHub Release assets | push tag `vX.Y.Z`, only once the beta gate passes |
 | beta | `dl.breadway.dev/beta/index.json` | `/srv/breadway-dl/beta/<pkg>/<ver>/` | push tag `vX.Y.Z-rc.N` (mandatory stage) |
 | dev | `dl.breadway.dev/dev/index.json` | `/srv/breadway-dl/dev/<pkg>/<ver>/` | push to branch `main` |
 
@@ -75,6 +75,27 @@ not *which branch you push to*:
 which subtree it reads/writes; this didn't need to change. Dev/beta builds
 skip the GitHub Release upload step entirely (no release-per-commit spam);
 `dl.breadway.dev` is their only distribution point.
+
+### Stable GitHub Releases migration
+
+The stable track is moving to GitHub first. `.github/workflows/stable-index.yml`
+runs every 15 minutes (and on manual dispatch), starts from the signed index
+published at `https://dl.breadway.dev/index.json`, and replaces a package entry
+when its latest stable GitHub Release contains `bakery.toml`, every binary and
+sha256 sidecar, and every declared service unit, config example, licence,
+desktop file and data archive. Binary sidecars must match the sha256 digest
+that GitHub reports for the release asset; declared files are downloaded and
+hashed locally. Migrated binary URLs point at the GitHub Release assets.
+Packages whose releases are not complete yet keep their existing published
+entry, so nothing drops out while repos migrate.
+
+The workflow verifies the base index with the pinned bakery Minisign public
+key, signs the new index with the bakery secret key stored in GitHub Actions
+secrets, and deploys `index.json` and `index.json.minisig` to GitHub Pages.
+New bakery builds prefer `https://breadway.github.io/bread-ecosystem/index.json`
+and fall back to `https://dl.breadway.dev/index.json` if that source fails.
+Existing clients still use `dl.breadway.dev` unchanged. Beta and dev indexes
+stay on Hestia until a later migration step.
 
 **Why no beta/dev branches**: the old model had `dev`/`beta`/`main` as three
 separate branches, with `beta` cut from `dev` periodically and `main`

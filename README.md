@@ -212,6 +212,7 @@ bread-ecosystem/
 └── scripts/
     ├── get.sh                   # curl | sh bootstrap
     ├── gen-index.sh             # generates dl.breadway.dev/index.json from release artifacts
+    ├── gen-github-stable-index.py # builds the signed GitHub Pages stable index
     └── gen-readme-products.sh   # rewrites the Products table from the registry
 ```
 
@@ -252,14 +253,21 @@ exec-once = bread-polkit
 
 ## Release pipeline
 
-Each product repo (`Breadway/bread`, `Breadway/breadbar`, …) has
-`.forgejo/workflows/release-*.yml` that triggers on `v*` tags. The workflow
-runs on a self-hosted runner, builds a stripped x86_64 binary,
-deposits it at `dl.breadway.dev/<pkg>/<version>/`, updates `index.json`,
-and mirrors the binary to GitHub Releases as a fallback.
+Product repos build releases with GitHub-hosted workflows: migrated repos call
+the reusable workflows in `Breadway/ci`, and the rest keep per-repo release
+workflows. Stable tags build a stripped x86_64 binary set with `bakery.toml`
+and declared artifacts, upload them to a GitHub Release, and the Hestia bakery
+publisher mirrors them to `dl.breadway.dev` and signs the track indexes. Dev
+and beta builds publish to `dl.breadway.dev` only.
 
-`bakery` always tries `dl.breadway.dev` first and transparently falls back
-to the GitHub Release URL recorded in the manifest.
+For package binaries, `bakery` uses the URLs in the signed index and falls back
+to the GitHub Release URL when the primary differs. For the stable track, new
+bakery builds prefer the signed index published on GitHub Pages
+(`https://breadway.github.io/bread-ecosystem/index.json`) and fall back to
+`https://dl.breadway.dev/index.json` if that source fails. The existing
+`dl.breadway.dev` index stays live for old clients and beta/dev tracks. Packages
+whose GitHub Release does not yet include full metadata keep their existing
+dl.breadway.dev entry. See `docs/release-channels.md` for the migration details.
 
 Beyond stable releases, most products also publish **dev** and **beta**
 tracks: continuous builds off `main` (dev) and `vX.Y.Z-rc.N` tags (beta).

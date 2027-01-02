@@ -1,0 +1,59 @@
+name: stable index
+
+# Build and sign the stable bakery index from complete GitHub Release assets
+# and deploy it to GitHub Pages. dl.breadway.dev keeps serving the old index
+# for existing clients until the domain is moved deliberately.
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: stable-index-pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install minisign
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq minisign
+      - name: Build and sign the stable index
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          BAKERY_MINISIGN_SEC_KEY: ${{ secrets.BAKERY_MINISIGN_SEC_KEY }}
+          MINISIGN_SEC_KEY: ${{ runner.temp }}/bakery.minisign-sec
+          BASE_INDEX_URL: ${{ vars.STABLE_INDEX_BASE_URL || 'https://dl.breadway.dev/index.json' }}
+        run: |
+          set -euo pipefail
+          umask 077
+          trap 'rm -f "${MINISIGN_SEC_KEY}"' EXIT
+          printf '%s' "${BAKERY_MINISIGN_SEC_KEY}" > "${MINISIGN_SEC_KEY}"
+          mkdir -p _site
+          python3 scripts/gen-github-stable-index.py --out _site/index.json
+          test -s _site/index.json.minisig
+          minisign -V -q \
+            -P RWTBR8w/IJ+jaylOv80b52DzekKbSR2CvOVGvzB0ipGBaMhJPAOiEWq8 \
+            -m _site/index.json -x _site/index.json.minisig
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-24.04
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
