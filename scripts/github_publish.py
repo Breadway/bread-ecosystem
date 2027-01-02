@@ -695,6 +695,14 @@ def process_stable(entry: dict, key: str, state: dict, token: str) -> int:
     return failures
 
 
+def fetch_repo_files(
+    repo: str, tag: str, stage_dir: Path, repo_files: dict, token: str
+) -> None:
+    for dest_name, repo_path in repo_files.items():
+        raw = gh_get(f"/repos/{repo}/contents/{repo_path}?ref={tag}", token)
+        (stage_dir / dest_name).write_bytes(base64.b64decode(raw["content"]))
+
+
 def publish_stable_release(
     entry: dict,
     pkg: str,
@@ -728,11 +736,7 @@ def publish_stable_release(
                 )
             else:
                 gh_download(asset["browser_download_url"], token, stage_dir / name)
-        for dest_name, repo_path in (entry.get("repo_files") or {}).items():
-            if (stage_dir / dest_name).exists():
-                continue
-            raw = gh_get(f"/repos/{repo}/contents/{repo_path}?ref={tag}", token)
-            (stage_dir / dest_name).write_bytes(base64.b64decode(raw["content"]))
+        fetch_repo_files(repo, tag, stage_dir, entry.get("repo_files") or {}, token)
         if entry.get("symbols"):
             if symbols_dir.is_dir() and any(symbols_dir.iterdir()):
                 publish_symbols(symbols_dir)

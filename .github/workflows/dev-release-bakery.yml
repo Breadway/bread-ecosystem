@@ -1,0 +1,17 @@
+name: dev release build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: read
+
+jobs:
+  release:
+    uses: Breadway/ci/.github/workflows/release.yml@v5
+    with:
+      track: dev
+      package: bakery
