@@ -58,6 +58,7 @@ The table below is generated from [`registry/bread-ecosystem.toml`](registry/bre
 | `knead` | The Bread OS Wayland compositor, with its bar and panel |
 | `breadpair` | Phone panel, notifications and bread events for a paired Android phone |
 | `breadweb` | The web browser for Bread OS |
+| `breadview` | The image viewer for Bread OS |
 
 <!-- gen-readme-products:end -->
 
