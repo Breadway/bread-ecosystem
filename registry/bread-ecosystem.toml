@@ -232,3 +232,8 @@ description = "Phone panel, notifications and bread events for a paired Android 
 name = "breadweb"
 repo = "Breadway/breadweb"
 description = "The web browser for Bread OS"
+
+[[products]]
+name = "breadview"
+repo = "Breadway/breadview"
+description = "The image viewer for Bread OS"
