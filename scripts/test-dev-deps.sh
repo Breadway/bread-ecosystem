@@ -81,7 +81,7 @@ pass() {
 make_dep_repo() {
     local dep_dir="${WORK}/host/Breadway/dep"
     mkdir -p "${dep_dir}/bread-utils/src"
-    printf '%s\n' '[workspace]' 'members = ["bread-utils"]' 'resolver = "2"' >"${dep_dir}/Cargo.toml"
+    printf '%s\n' '[workspace]' 'members = ["bread-utils", "bread-theme"]' 'resolver = "2"' >"${dep_dir}/Cargo.toml"
     cat >"${dep_dir}/bread-utils/Cargo.toml" <<EOF
 [package]
 name = "bread-utils"
@@ -91,6 +91,8 @@ EOF
     echo 'pub fn util() -> &'"'"'static str { "0.7.2-tag" }' >"${dep_dir}/bread-utils/src/lib.rs"
     (
         cd "${dep_dir}"
+        cp -r bread-utils bread-theme
+        sed -i 's/bread-utils/bread-theme/' bread-theme/Cargo.toml
         git init -q
         git checkout -q -b main
         git add -A
@@ -313,5 +315,21 @@ CASE6_RC="$(run_dev_deps "${CASE6}" "${WORK}/case6.log" always)"
 assert_unused_patch_failure "${WORK}/case6.log" "case6"
 assert_lock_is_pinned "${CASE6}" "case6 after"
 pass "forced cargo color: unused-patch diagnostic still names crate, tag and patched version"
+
+# Two independent workspaces share a patch table, but only one dependency
+# belongs to each. On rerun Cargo also records the other in [[patch.unused]].
+CASE7="${WORK}/case7/app"
+DEP_LINE="{ git = \"${DEP_URL}\", tag = \"${PINNED_TAG}\" }"
+write_product "${CASE7}" "${DEP_LINE}"
+write_product "${CASE7}/tour" "${DEP_LINE}"
+sed -i 's/bread-utils/bread-theme/g' "${CASE7}/tour/Cargo.toml"
+generate_lock "${CASE7}"
+generate_lock "${CASE7}/tour"
+for attempt in 1 2; do
+    run_dev_deps "${CASE7}" "${WORK}/case7.log" || fail "case7 run ${attempt}: $(cat "${WORK}/case7.log")"
+    assert_lock_is_patched "${CASE7}" "case7 root"
+    [ "$(lock_package "${CASE7}/tour/Cargo.lock" bread-theme)" = "${PINNED_VERSION} path" ] || fail "case7: nested patch missing"
+done
+pass "disjoint workspace patches resolve independently on both runs"
 
 echo "All dev-deps.sh regression tests passed."
