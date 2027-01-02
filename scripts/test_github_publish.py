@@ -3,10 +3,12 @@
 from __future__ import annotations
 
 import importlib.util
+import io
 import json
 import os
 import shutil
 import subprocess
+import tarfile
 import tempfile
 import threading
 import unittest
@@ -234,8 +236,12 @@ class PublisherTests(unittest.TestCase):
 
             def do_POST(self):  # noqa: N802
                 length = int(self.headers.get("Content-Length", "0"))
-                self.rfile.read(length)
-                requests.append((self.path, self.headers.get("X-Breadway-Signature")))
+                body = self.rfile.read(length)
+                with tarfile.open(fileobj=io.BytesIO(body), mode="r:gz") as archive:
+                    names = archive.getnames()
+                requests.append(
+                    (self.path, self.headers.get("X-Breadway-Signature"), names)
+                )
                 self._send(b'{"status": "PASS"}')
 
         server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -253,7 +259,7 @@ class PublisherTests(unittest.TestCase):
                     "set -euo pipefail\n"
                     "if [ \"${TRACK}\" = stable ]; then root=\"${DL_DIR}\"; else root=\"${DL_DIR}/${TRACK}\"; fi\n"
                     "version=\"$(basename \"$(readlink \"${root}/demo/latest\")\")\"\n"
-                    "printf '{\\\"packages\\\":{\\\"demo\\\":{\\\"version\\\":\\\"%s\\\"}}}\\n' \"${version}\" > \"${root}/index.json\"\n"
+                    "printf '{\\\"packages\\\":{\\\"demo\\\":{\\\"version\\\":\\\"%s\\\",\\\"binaries\\\":[{\\\"name\\\":\\\"demo-x86_64\\\"}]}}}\\n' \"${version}\" > \"${root}/index.json\"\n"
                     "echo sig > \"${root}/index.json.minisig\"\n",
                     encoding="utf-8",
                 )
@@ -262,6 +268,8 @@ class PublisherTests(unittest.TestCase):
                 stage.mkdir()
                 (stage / "bakery.toml").write_text('name = "demo"\n')
                 (stage / "demo-x86_64").write_bytes(b"bin")
+                (stage / "demo-x86_64.sha256").write_text("0" * 64 + "  demo-x86_64\n")
+                (stage / "LICENSE").write_text("license\n")
                 env = dict(
                     os.environ,
                     DL_BASE=f"http://127.0.0.1:{server.server_port}",
@@ -291,11 +299,13 @@ class PublisherTests(unittest.TestCase):
             server.shutdown()
             server.server_close()
         self.assertEqual(len(requests), 1)
-        path, signature = requests[0]
+        path, signature, names = requests[0]
         parsed = urlparse(path)
         self.assertEqual(parse_qs(parsed.query)["version"], ["1.2.3-dev.20260102030405+abc1234"])
         self.assertIn("version=1.2.3-dev.20260102030405%2Babc1234", parsed.query)
         self.assertTrue(signature and signature.startswith("t="))
+        self.assertIn("demo/1.2.3-dev.20260102030405+abc1234/demo-x86_64", names)
+        self.assertNotIn("demo/1.2.3-dev.20260102030405+abc1234/LICENSE", names)
 
 
 if __name__ == "__main__":
