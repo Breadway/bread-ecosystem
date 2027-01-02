@@ -200,6 +200,47 @@ class PublisherTests(unittest.TestCase):
         self.assertEqual(captured[0][1], "symbols-ab")
         self.assertEqual(captured[1], ("Breadway/breadbug-symbols", "symbols-ab", "abcdef1234.debug"))
 
+    def test_failed_entry_exits_nonzero_and_saves_state(self):
+        old = (
+            publisher.CONFIG_PATH,
+            publisher.STATE_PATH,
+            publisher.TOKEN,
+            publisher.process_dev_beta,
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            config = root / "config.json"
+            state = root / "state.json"
+            config.write_text(
+                json.dumps(
+                    {
+                        "entries": [
+                            {"repo": "Breadway/demo", "pkg": "demo", "track": "dev"}
+                        ]
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            def boom(*args):
+                raise RuntimeError("publish failed")
+
+            publisher.CONFIG_PATH = config
+            publisher.STATE_PATH = state
+            publisher.TOKEN = "test-token"
+            publisher.process_dev_beta = boom
+            try:
+                code = publisher.main()
+            finally:
+                (
+                    publisher.CONFIG_PATH,
+                    publisher.STATE_PATH,
+                    publisher.TOKEN,
+                    publisher.process_dev_beta,
+                ) = old
+            self.assertEqual(code, 1)
+            self.assertTrue(state.exists())
+
     def test_config_has_expected_entries(self):
         config = json.loads((ROOT / "scripts" / "publish-config.json").read_text())
         entries = config["entries"]
