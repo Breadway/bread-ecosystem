@@ -36,7 +36,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y -qq libgtk-4-dev libadwaita-1-dev libgtk4-layer-shell-dev
+          sudo apt-get install -y -qq libgtk-4-dev libadwaita-1-dev libgtk4-layer-shell-dev minisign
 
       - uses: dtolnay/rust-toolchain@1.96.0
         with:
@@ -76,6 +76,9 @@ jobs:
 
       - name: dev-deps script regression
         run: bash scripts/test-dev-deps.sh
+
+      - name: stable GitHub index generator tests
+        run: python3 -m unittest scripts/test_gen_github_index.py
 
       - name: fmt
         run: cargo fmt --all -- --check

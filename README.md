@@ -212,6 +212,7 @@ bread-ecosystem/
 └── scripts/
     ├── get.sh                   # curl | sh bootstrap
     ├── gen-index.sh             # generates dl.breadway.dev/index.json from release artifacts
+    ├── gen-github-stable-index.py # builds the signed GitHub Pages stable index
     └── gen-readme-products.sh   # rewrites the Products table from the registry
 ```
 
@@ -260,6 +261,13 @@ and mirrors the binary to GitHub Releases as a fallback.
 
 `bakery` always tries `dl.breadway.dev` first and transparently falls back
 to the GitHub Release URL recorded in the manifest.
+
+For the stable track, new bakery builds prefer the signed index published on
+GitHub Pages (`https://breadway.github.io/bread-ecosystem/index.json`) and fall
+back to `https://dl.breadway.dev/index.json` if that source fails. The existing
+`dl.breadway.dev` index stays live for old clients and beta/dev tracks. Packages
+whose GitHub Release does not yet include full metadata keep their existing
+dl.breadway.dev entry. See `docs/release-channels.md` for the migration details.
 
 Beyond stable releases, most products also publish **dev** and **beta**
 tracks: continuous builds off `main` (dev) and `vX.Y.Z-rc.N` tags (beta).
