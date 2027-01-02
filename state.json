@@ -1,338 +1,178 @@
 {
- "Breadway/breadpad|dev": {
-  "last_run_id": 50346678445
- },
- "Breadway/breadarr|beta": {
-  "last_run_id": 50308369114
- },
- "Breadway/breadarr|stable": {
-  "published": {}
- },
- "Breadway/breadarr|dev": {
-  "last_run_id": 50327446817
- },
- "Breadway/breadshot|dev": {
-  "last_run_id": 50346745595
- },
- "Breadway/breadpaper|dev": {
-  "last_run_id": 50346707878
- },
- "Breadway/breadcast|dev": {
-  "last_run_id": 50346538860
- },
- "Breadway/breadram|dev": {
-  "last_run_id": 50346722532
- },
- "Breadway/crustd|dev": {
-  "last_run_id": 50346788492
- },
- "Breadway/breadbar|dev": {
-  "last_run_id": 50346485126
- },
- "Breadway/breadbar|beta": {
-  "last_run_id": 50340494308
- },
- "Breadway/breadbox|dev": {
-  "last_run_id": 50346518779
- },
- "Breadway/breadbox|beta": {
-  "last_run_id": 50340503316
- },
- "Breadway/breadclip|dev": {
-  "last_run_id": 50346578412
- },
- "Breadway/breadclip|beta": {
-  "last_run_id": 50340512157
- },
- "Breadway/breadhelp|dev": {
-  "last_run_id": 50346636601
- },
- "Breadway/breadhelp|beta": {
-  "last_run_id": 50340521114
- },
- "Breadway/breadsearch|dev": {
-  "last_run_id": 50346735134
- },
- "Breadway/breadsearch|beta": {
-  "last_run_id": 50340529562
- },
- "Breadway/bos-settings|dev": {
-  "last_run_id": 50346410451
- },
  "Breadway/bos-settings|beta": {
   "last_run_id": 50340537920
  },
- "Breadway/bread|dev": {
-  "last_run_id": 50346435293
+ "Breadway/bos-settings|bos-settings|beta": {
+  "last_run_id": 53136165437
  },
- "Breadway/bread|beta": {
-  "last_run_id": 50340558432
+ "Breadway/bos-settings|bos-settings|dev": {
+  "last_run_id": 53251593901
  },
- "Breadway/breadcrumbs|dev": {
-  "last_run_id": 50346620388
- },
- "Breadway/breadcrumbs|beta": {
-  "last_run_id": 50340564304
- },
- "Breadway/breadpad|beta": {
-  "last_run_id": 50340548922
- },
- "Breadway/breadshot|beta": {
-  "last_run_id": 50305423611
- },
- "Breadway/breadpaper|beta": {
-  "last_run_id": 50312326007
- },
- "Breadway/breadcast|beta": {
-  "last_run_id": 50312226506
- },
- "Breadway/breadram|beta": {
-  "last_run_id": 50312337058
- },
- "Breadway/breadpad|stable": {
+ "Breadway/bos-settings|bos-settings|stable": {
   "published": {
-   "v0.6.1": {
+   "v0.10.0": {
     "baseline": true
    },
-   "v0.6.0": {
+   "v0.11.0": {
+    "at": "2026-12-29T11:21:15.936223+00:00"
+   },
+   "v0.7.0": {
     "baseline": true
    },
-   "v0.5.3": {
+   "v0.7.1": {
     "baseline": true
    },
-   "v0.5.2": {
+   "v0.8.0": {
     "baseline": true
    },
-   "v0.5.0": {
+   "v0.8.1": {
     "baseline": true
    },
-   "v0.4.1": {
+   "v0.8.2": {
     "baseline": true
    },
-   "v0.4.0": {
-    "baseline": true
-   },
-   "v0.3.1": {
-    "baseline": true
-   },
-   "v0.1.0": {
+   "v0.9.0": {
     "baseline": true
    }
   }
  },
- "Breadway/breadshot|stable": {
-  "published": {
-   "v0.1.4": {
-    "baseline": true
-   },
-   "v0.1.3": {
-    "baseline": true
-   },
-   "v0.1.1": {
-    "baseline": true
-   },
-   "v0.1.0": {
-    "baseline": true
-   }
-  }
- },
- "Breadway/breadpaper|stable": {
-  "published": {}
- },
- "Breadway/breadcast|stable": {
-  "published": {}
- },
- "Breadway/breadram|stable": {
-  "published": {}
- },
- "Breadway/breadbar|stable": {
-  "published": {
-   "v0.1.2": {
-    "baseline": true
-   },
-   "v0.1.0": {
-    "baseline": true
-   },
-   "v0.4.1": {
-    "baseline": true
-   },
-   "v0.4.0": {
-    "baseline": true
-   },
-   "v0.3.3": {
-    "baseline": true
-   },
-   "v0.3.2": {
-    "baseline": true
-   },
-   "v0.3.1": {
-    "baseline": true
-   },
-   "v0.3.0": {
-    "baseline": true
-   },
-   "v0.2.4": {
-    "baseline": true
-   },
-   "v0.2.3": {
-    "baseline": true
-   },
-   "v0.2.2": {
-    "baseline": true
-   },
-   "v0.2.1": {
-    "baseline": true
-   },
-   "v0.2.0": {
-    "baseline": true
-   }
-  }
- },
- "Breadway/breadbox|stable": {
-  "published": {
-   "v0.2.0": {
-    "baseline": true
-   },
-   "v0.1.0": {
-    "baseline": true
-   },
-   "v0.4.1": {
-    "baseline": true
-   },
-   "v0.4.0": {
-    "baseline": true
-   },
-   "v0.3.3": {
-    "baseline": true
-   },
-   "v0.3.2": {
-    "baseline": true
-   },
-   "v0.3.1": {
-    "baseline": true
-   },
-   "v0.3.0": {
-    "baseline": true
-   },
-   "v0.2.7": {
-    "baseline": true
-   },
-   "v0.2.6": {
-    "baseline": true
-   }
-  }
- },
- "Breadway/breadclip|stable": {
-  "published": {
-   "v0.4.0": {
-    "baseline": true
-   },
-   "v0.3.0": {
-    "baseline": true
-   },
-   "v0.2.4": {
-    "baseline": true
-   },
-   "v0.2.3": {
-    "baseline": true
-   },
-   "v0.1.1": {
-    "baseline": true
-   },
-   "v0.1.0": {
-    "baseline": true
-   }
-  }
- },
- "Breadway/breadhelp|stable": {
-  "published": {}
- },
- "Breadway/breadsearch|stable": {
-  "published": {
-   "v0.3.3": {
-    "baseline": true
-   },
-   "v0.3.2": {
-    "baseline": true
-   },
-   "v0.3.1": {
-    "baseline": true
-   },
-   "v0.3.0": {
-    "baseline": true
-   },
-   "v0.2.4": {
-    "baseline": true
-   },
-   "v0.2.3": {
-    "baseline": true
-   },
-   "v0.2.2": {
-    "baseline": true
-   },
-   "v0.2.1": {
-    "baseline": true
-   },
-   "v0.2.0": {
-    "baseline": true
-   },
-   "v0.1.0": {
-    "baseline": true
-   }
-  }
+ "Breadway/bos-settings|dev": {
+  "last_run_id": 50346410451
  },
  "Breadway/bos-settings|stable": {
   "published": {
    "v0.10.0": {
     "baseline": true
    },
-   "v0.9.0": {
-    "baseline": true
-   },
-   "v0.8.2": {
-    "baseline": true
-   },
-   "v0.8.1": {
-    "baseline": true
-   },
-   "v0.8.0": {
+   "v0.7.0": {
     "baseline": true
    },
    "v0.7.1": {
     "baseline": true
    },
-   "v0.7.0": {
-    "baseline": true
-   }
-  }
- },
- "Breadway/crustd|stable": {
-  "published": {}
- },
- "Breadway/bread|stable": {
-  "published": {
-   "v0.1.0": {
+   "v0.8.0": {
     "baseline": true
    },
-   "v0.10.1": {
+   "v0.8.1": {
     "baseline": true
    },
-   "v0.10.0": {
+   "v0.8.2": {
     "baseline": true
    },
    "v0.9.0": {
     "baseline": true
-   },
-   "v0.8.0": {
+   }
+  }
+ },
+ "Breadway/bread-ecosystem|bakery|beta": {
+  "last_run_id": 53241021239
+ },
+ "Breadway/bread-ecosystem|bakery|dev": {
+  "last_run_id": 53272479582
+ },
+ "Breadway/bread-ecosystem|bakery|stable": {
+  "published": {
+   "v0.1.0": {
     "baseline": true
    },
-   "v0.7.0": {
+   "v0.2.0": {
     "baseline": true
    },
-   "v0.6.6": {
+   "v0.2.1": {
     "baseline": true
    },
-   "v0.6.1": {
+   "v0.2.10": {
+    "baseline": true
+   },
+   "v0.2.11": {
+    "baseline": true
+   },
+   "v0.2.2": {
+    "baseline": true
+   },
+   "v0.2.3": {
+    "baseline": true
+   },
+   "v0.2.4": {
+    "baseline": true
+   },
+   "v0.2.5": {
+    "baseline": true
+   },
+   "v0.2.6": {
+    "baseline": true
+   },
+   "v0.2.7": {
+    "baseline": true
+   },
+   "v0.2.8": {
+    "baseline": true
+   },
+   "v0.2.9": {
+    "baseline": true
+   },
+   "v0.8.2": {
+    "baseline": true
+   }
+  }
+ },
+ "Breadway/bread-ecosystem|beta": {
+  "last_run_id": 50435196347
+ },
+ "Breadway/bread-ecosystem|bread-auth|beta": {
+  "last_run_id": 53241021227
+ },
+ "Breadway/bread-ecosystem|bread-auth|dev": {
+  "last_run_id": 53272479504
+ },
+ "Breadway/bread-ecosystem|bread-theme|beta": {
+  "last_run_id": 53241021242
+ },
+ "Breadway/bread-ecosystem|bread-theme|dev": {
+  "last_run_id": 53272479530
+ },
+ "Breadway/bread-ecosystem|bread-theme|stable": {
+  "published": {
+   "v0.1.0": {
+    "baseline": true
+   },
+   "v0.2.0": {
+    "baseline": true
+   },
+   "v0.2.1": {
+    "baseline": true
+   },
+   "v0.2.10": {
+    "baseline": true
+   },
+   "v0.2.11": {
+    "baseline": true
+   },
+   "v0.2.2": {
+    "baseline": true
+   },
+   "v0.2.3": {
+    "baseline": true
+   },
+   "v0.2.4": {
+    "baseline": true
+   },
+   "v0.2.5": {
+    "baseline": true
+   },
+   "v0.2.6": {
+    "baseline": true
+   },
+   "v0.2.7": {
+    "baseline": true
+   },
+   "v0.2.8": {
+    "baseline": true
+   },
+   "v0.2.9": {
+    "baseline": true
+   },
+   "v0.8.2": {
     "baseline": true
    }
   }
@@ -340,567 +180,802 @@
  "Breadway/bread-ecosystem|dev": {
   "last_run_id": 50435749260
  },
- "Breadway/bread-ecosystem|beta": {
-  "last_run_id": 50435196347
+ "Breadway/bread-ecosystem|group:dev": {
+  "last_run_id": 53247566066
  },
  "Breadway/bread-ecosystem|stable": {
   "published": {
-   "v0.8.2": {
-    "baseline": true
-   },
-   "v0.2.11": {
-    "baseline": true
-   },
-   "v0.2.10": {
-    "baseline": true
-   },
-   "v0.2.9": {
-    "baseline": true
-   },
-   "v0.2.8": {
-    "baseline": true
-   },
-   "v0.2.7": {
-    "baseline": true
-   },
-   "v0.2.6": {
-    "baseline": true
-   },
-   "v0.2.5": {
-    "baseline": true
-   },
-   "v0.2.4": {
-    "baseline": true
-   },
-   "v0.2.3": {
-    "baseline": true
-   },
-   "v0.2.2": {
-    "baseline": true
-   },
-   "v0.2.1": {
+   "v0.1.0": {
     "baseline": true
    },
    "v0.2.0": {
     "baseline": true
    },
-   "v0.1.0": {
+   "v0.2.1": {
+    "baseline": true
+   },
+   "v0.2.10": {
+    "baseline": true
+   },
+   "v0.2.11": {
+    "baseline": true
+   },
+   "v0.2.2": {
+    "baseline": true
+   },
+   "v0.2.3": {
+    "baseline": true
+   },
+   "v0.2.4": {
+    "baseline": true
+   },
+   "v0.2.5": {
+    "baseline": true
+   },
+   "v0.2.6": {
+    "baseline": true
+   },
+   "v0.2.7": {
+    "baseline": true
+   },
+   "v0.2.8": {
+    "baseline": true
+   },
+   "v0.2.9": {
+    "baseline": true
+   },
+   "v0.8.2": {
     "baseline": true
    }
   }
  },
- "Breadway/breadcrumbs|stable": {
+ "Breadway/breadarr|beta": {
+  "last_run_id": 50308369114
+ },
+ "Breadway/breadarr|breadarr|beta": {
+  "last_run_id": 50308369114
+ },
+ "Breadway/breadarr|breadarr|dev": {
+  "last_run_id": 52918928079
+ },
+ "Breadway/breadarr|breadarr|stable": {
+  "published": {}
+ },
+ "Breadway/breadarr|dev": {
+  "last_run_id": 50327446817
+ },
+ "Breadway/breadarr|stable": {
+  "published": {}
+ },
+ "Breadway/breadbar|beta": {
+  "last_run_id": 50340494308
+ },
+ "Breadway/breadbar|breadbar|beta": {
+  "last_run_id": 50340494308
+ },
+ "Breadway/breadbar|breadbar|dev": {
+  "last_run_id": 52918936437
+ },
+ "Breadway/breadbar|breadbar|stable": {
   "published": {
-   "v2.1.1": {
-    "baseline": true
-   },
    "v0.1.0": {
     "baseline": true
    },
-   "v2.2.1": {
+   "v0.1.2": {
     "baseline": true
    },
-   "v2.2.0": {
+   "v0.2.0": {
     "baseline": true
    },
-   "v2.1.8": {
+   "v0.2.1": {
     "baseline": true
    },
-   "v2.1.6": {
+   "v0.2.2": {
     "baseline": true
    },
-   "v2.1.5": {
+   "v0.2.3": {
     "baseline": true
    },
-   "v2.1.3": {
+   "v0.2.4": {
+    "baseline": true
+   },
+   "v0.3.0": {
+    "baseline": true
+   },
+   "v0.3.1": {
+    "baseline": true
+   },
+   "v0.3.2": {
+    "baseline": true
+   },
+   "v0.3.3": {
+    "baseline": true
+   },
+   "v0.4.0": {
+    "baseline": true
+   },
+   "v0.4.1": {
+    "baseline": true
+   }
+  }
+ },
+ "Breadway/breadbar|dev": {
+  "last_run_id": 50346485126
+ },
+ "Breadway/breadbar|stable": {
+  "published": {
+   "v0.1.0": {
+    "baseline": true
+   },
+   "v0.1.2": {
+    "baseline": true
+   },
+   "v0.2.0": {
+    "baseline": true
+   },
+   "v0.2.1": {
+    "baseline": true
+   },
+   "v0.2.2": {
+    "baseline": true
+   },
+   "v0.2.3": {
+    "baseline": true
+   },
+   "v0.2.4": {
+    "baseline": true
+   },
+   "v0.3.0": {
+    "baseline": true
+   },
+   "v0.3.1": {
+    "baseline": true
+   },
+   "v0.3.2": {
+    "baseline": true
+   },
+   "v0.3.3": {
+    "baseline": true
+   },
+   "v0.4.0": {
+    "baseline": true
+   },
+   "v0.4.1": {
+    "baseline": true
+   }
+  }
+ },
+ "Breadway/breadbin|breadbin|beta": {
+  "last_run_id": 0
+ },
+ "Breadway/breadbin|breadbin|dev": {
+  "last_run_id": 53249851551
+ },
+ "Breadway/breadbin|breadbin|stable": {
+  "published": {}
+ },
+ "Breadway/breadboard|group:beta": {
+  "last_run_id": 50437919914
+ },
+ "Breadway/breadboard|group:dev": {
+  "last_run_id": 53146382733
+ },
+ "Breadway/breadboard|group:stable": {
+  "published": {}
+ },
+ "Breadway/breadbox|beta": {
+  "last_run_id": 50340503316
+ },
+ "Breadway/breadbox|breadbox|beta": {
+  "last_run_id": 50340503316
+ },
+ "Breadway/breadbox|breadbox|dev": {
+  "last_run_id": 52918969658
+ },
+ "Breadway/breadbox|breadbox|stable": {
+  "published": {
+   "v0.1.0": {
+    "baseline": true
+   },
+   "v0.2.0": {
+    "baseline": true
+   },
+   "v0.2.6": {
+    "baseline": true
+   },
+   "v0.2.7": {
+    "baseline": true
+   },
+   "v0.3.0": {
+    "baseline": true
+   },
+   "v0.3.1": {
+    "baseline": true
+   },
+   "v0.3.2": {
+    "baseline": true
+   },
+   "v0.3.3": {
+    "baseline": true
+   },
+   "v0.4.0": {
+    "baseline": true
+   },
+   "v0.4.1": {
+    "baseline": true
+   }
+  }
+ },
+ "Breadway/breadbox|dev": {
+  "last_run_id": 50346518779
+ },
+ "Breadway/breadbox|stable": {
+  "published": {
+   "v0.1.0": {
+    "baseline": true
+   },
+   "v0.2.0": {
+    "baseline": true
+   },
+   "v0.2.6": {
+    "baseline": true
+   },
+   "v0.2.7": {
+    "baseline": true
+   },
+   "v0.3.0": {
+    "baseline": true
+   },
+   "v0.3.1": {
+    "baseline": true
+   },
+   "v0.3.2": {
+    "baseline": true
+   },
+   "v0.3.3": {
+    "baseline": true
+   },
+   "v0.4.0": {
+    "baseline": true
+   },
+   "v0.4.1": {
+    "baseline": true
+   }
+  }
+ },
+ "Breadway/breadcalc|breadcalc|beta": {
+  "last_run_id": 0
+ },
+ "Breadway/breadcalc|breadcalc|dev": {
+  "last_run_id": 53272156222
+ },
+ "Breadway/breadcalc|breadcalc|stable": {
+  "published": {}
+ },
+ "Breadway/breadcast|beta": {
+  "last_run_id": 50312226506
+ },
+ "Breadway/breadcast|breadcast|beta": {
+  "last_run_id": 50312226506
+ },
+ "Breadway/breadcast|breadcast|dev": {
+  "last_run_id": 52918997794
+ },
+ "Breadway/breadcast|breadcast|stable": {
+  "published": {}
+ },
+ "Breadway/breadcast|dev": {
+  "last_run_id": 50346538860
+ },
+ "Breadway/breadcast|stable": {
+  "published": {}
+ },
+ "Breadway/breadclip|beta": {
+  "last_run_id": 50340512157
+ },
+ "Breadway/breadclip|breadclip|beta": {
+  "last_run_id": 50340512157
+ },
+ "Breadway/breadclip|breadclip|dev": {
+  "last_run_id": 52919006710
+ },
+ "Breadway/breadclip|breadclip|stable": {
+  "published": {
+   "v0.1.0": {
+    "baseline": true
+   },
+   "v0.1.1": {
+    "baseline": true
+   },
+   "v0.2.3": {
+    "baseline": true
+   },
+   "v0.2.4": {
+    "baseline": true
+   },
+   "v0.3.0": {
+    "baseline": true
+   },
+   "v0.4.0": {
+    "baseline": true
+   }
+  }
+ },
+ "Breadway/breadclip|dev": {
+  "last_run_id": 50346578412
+ },
+ "Breadway/breadclip|stable": {
+  "published": {
+   "v0.1.0": {
+    "baseline": true
+   },
+   "v0.1.1": {
+    "baseline": true
+   },
+   "v0.2.3": {
+    "baseline": true
+   },
+   "v0.2.4": {
+    "baseline": true
+   },
+   "v0.3.0": {
+    "baseline": true
+   },
+   "v0.4.0": {
+    "baseline": true
+   }
+  }
+ },
+ "Breadway/breadcode|breadcode|beta": {
+  "last_run_id": 52446216667
+ },
+ "Breadway/breadcode|breadcode|dev": {
+  "last_run_id": 53249863193
+ },
+ "Breadway/breadcode|breadcode|stable": {
+  "published": {}
+ },
+ "Breadway/breadcrumbs|beta": {
+  "last_run_id": 50340564304
+ },
+ "Breadway/breadcrumbs|breadcrumbs|beta": {
+  "last_run_id": 50340564304
+ },
+ "Breadway/breadcrumbs|breadcrumbs|dev": {
+  "last_run_id": 53091586464
+ },
+ "Breadway/breadcrumbs|breadcrumbs|stable": {
+  "published": {
+   "v0.1.0": {
+    "baseline": true
+   },
+   "v2.1.0": {
+    "baseline": true
+   },
+   "v2.1.1": {
     "baseline": true
    },
    "v2.1.2": {
     "baseline": true
    },
+   "v2.1.3": {
+    "baseline": true
+   },
+   "v2.1.5": {
+    "baseline": true
+   },
+   "v2.1.6": {
+    "baseline": true
+   },
+   "v2.1.8": {
+    "baseline": true
+   },
+   "v2.2.0": {
+    "baseline": true
+   },
+   "v2.2.1": {
+    "baseline": true
+   }
+  }
+ },
+ "Breadway/breadcrumbs|dev": {
+  "last_run_id": 50346620388
+ },
+ "Breadway/breadcrumbs|stable": {
+  "published": {
+   "v0.1.0": {
+    "baseline": true
+   },
    "v2.1.0": {
     "baseline": true
-   }
-  }
- },
- "Breadway/bread-ecosystem|bakery|dev": {
-  "last_run_id": 53272479582
- },
- "Breadway/bread-ecosystem|bakery|beta": {
-  "last_run_id": 53241021239
- },
- "Breadway/bread-ecosystem|bakery|stable": {
-  "published": {
-   "v0.8.2": {
+   },
+   "v2.1.1": {
     "baseline": true
    },
-   "v0.2.11": {
+   "v2.1.2": {
     "baseline": true
    },
-   "v0.2.10": {
+   "v2.1.3": {
     "baseline": true
    },
-   "v0.2.9": {
+   "v2.1.5": {
     "baseline": true
    },
-   "v0.2.8": {
+   "v2.1.6": {
     "baseline": true
    },
-   "v0.2.7": {
+   "v2.1.8": {
     "baseline": true
    },
-   "v0.2.6": {
+   "v2.2.0": {
     "baseline": true
    },
-   "v0.2.5": {
-    "baseline": true
-   },
-   "v0.2.4": {
-    "baseline": true
-   },
-   "v0.2.3": {
-    "baseline": true
-   },
-   "v0.2.2": {
-    "baseline": true
-   },
-   "v0.2.1": {
-    "baseline": true
-   },
-   "v0.2.0": {
-    "baseline": true
-   },
-   "v0.1.0": {
+   "v2.2.1": {
     "baseline": true
    }
   }
  },
- "Breadway/bread-ecosystem|bread-theme|dev": {
-  "last_run_id": 53272479530
+ "Breadway/breadedit|breadedit|beta": {
+  "last_run_id": 0
  },
- "Breadway/bread-ecosystem|bread-theme|beta": {
-  "last_run_id": 53241021242
+ "Breadway/breadedit|breadedit|dev": {
+  "last_run_id": 53175583958
  },
- "Breadway/bread-ecosystem|bread-theme|stable": {
-  "published": {
-   "v0.8.2": {
-    "baseline": true
-   },
-   "v0.2.11": {
-    "baseline": true
-   },
-   "v0.2.10": {
-    "baseline": true
-   },
-   "v0.2.9": {
-    "baseline": true
-   },
-   "v0.2.8": {
-    "baseline": true
-   },
-   "v0.2.7": {
-    "baseline": true
-   },
-   "v0.2.6": {
-    "baseline": true
-   },
-   "v0.2.5": {
-    "baseline": true
-   },
-   "v0.2.4": {
-    "baseline": true
-   },
-   "v0.2.3": {
-    "baseline": true
-   },
-   "v0.2.2": {
-    "baseline": true
-   },
-   "v0.2.1": {
-    "baseline": true
-   },
-   "v0.2.0": {
-    "baseline": true
-   },
-   "v0.1.0": {
-    "baseline": true
-   }
-  }
- },
- "Breadway/breadpad|breadpad|dev": {
-  "last_run_id": 52919083737
- },
- "Breadway/breadarr|breadarr|beta": {
-  "last_run_id": 50308369114
- },
- "Breadway/breadarr|breadarr|stable": {
+ "Breadway/breadedit|breadedit|stable": {
   "published": {}
  },
- "Breadway/breadarr|breadarr|dev": {
-  "last_run_id": 52918928079
- },
- "Breadway/breadshot|breadshot|dev": {
-  "last_run_id": 52919121311
- },
- "Breadway/breadpaper|breadpaper|dev": {
-  "last_run_id": 52919093485
- },
- "Breadway/breadcast|breadcast|dev": {
-  "last_run_id": 52918997794
- },
- "Breadway/breadram|breadram|dev": {
-  "last_run_id": 52919102663
- },
- "Breadway/crustd|crustd|dev": {
-  "last_run_id": 52985549918
- },
- "Breadway/breadbar|breadbar|dev": {
-  "last_run_id": 52918936437
- },
- "Breadway/breadbar|breadbar|beta": {
-  "last_run_id": 50340494308
- },
- "Breadway/breadbox|breadbox|dev": {
-  "last_run_id": 52918969658
- },
- "Breadway/breadbox|breadbox|beta": {
-  "last_run_id": 50340503316
- },
- "Breadway/breadclip|breadclip|dev": {
-  "last_run_id": 52919006710
- },
- "Breadway/breadclip|breadclip|beta": {
-  "last_run_id": 50340512157
- },
- "Breadway/breadhelp|breadhelp|dev": {
-  "last_run_id": 53249857868
+ "Breadway/breadhelp|beta": {
+  "last_run_id": 50340521114
  },
  "Breadway/breadhelp|breadhelp|beta": {
   "last_run_id": 50340521114
  },
- "Breadway/breadsearch|breadsearch|dev": {
-  "last_run_id": 52954251214
+ "Breadway/breadhelp|breadhelp|dev": {
+  "last_run_id": 53249857868
  },
- "Breadway/breadsearch|breadsearch|beta": {
-  "last_run_id": 52957163892
+ "Breadway/breadhelp|breadhelp|stable": {
+  "published": {}
  },
- "Breadway/bos-settings|bos-settings|dev": {
-  "last_run_id": 53251593901
+ "Breadway/breadhelp|dev": {
+  "last_run_id": 50346636601
  },
- "Breadway/bos-settings|bos-settings|beta": {
-  "last_run_id": 53136165437
+ "Breadway/breadhelp|stable": {
+  "published": {}
  },
- "Breadway/bread|bread|dev": {
-  "last_run_id": 53084232844
- },
- "Breadway/bread|bread|beta": {
-  "last_run_id": 50340558432
- },
- "Breadway/breadcrumbs|breadcrumbs|dev": {
-  "last_run_id": 53091586464
- },
- "Breadway/breadcrumbs|breadcrumbs|beta": {
-  "last_run_id": 50340564304
+ "Breadway/breadpad|beta": {
+  "last_run_id": 50340548922
  },
  "Breadway/breadpad|breadpad|beta": {
   "last_run_id": 50340548922
  },
- "Breadway/breadshot|breadshot|beta": {
-  "last_run_id": 50305423611
- },
- "Breadway/breadpaper|breadpaper|beta": {
-  "last_run_id": 50312326007
- },
- "Breadway/breadcast|breadcast|beta": {
-  "last_run_id": 50312226506
- },
- "Breadway/breadram|breadram|beta": {
-  "last_run_id": 50312337058
+ "Breadway/breadpad|breadpad|dev": {
+  "last_run_id": 52919083737
  },
  "Breadway/breadpad|breadpad|stable": {
   "published": {
-   "v0.6.1": {
+   "v0.1.0": {
     "baseline": true
    },
-   "v0.6.0": {
+   "v0.3.1": {
     "baseline": true
    },
-   "v0.5.3": {
+   "v0.4.0": {
     "baseline": true
    },
-   "v0.5.2": {
+   "v0.4.1": {
     "baseline": true
    },
    "v0.5.0": {
     "baseline": true
    },
-   "v0.4.1": {
+   "v0.5.2": {
     "baseline": true
    },
-   "v0.4.0": {
+   "v0.5.3": {
+    "baseline": true
+   },
+   "v0.6.0": {
+    "baseline": true
+   },
+   "v0.6.1": {
+    "baseline": true
+   }
+  }
+ },
+ "Breadway/breadpad|dev": {
+  "last_run_id": 50346678445
+ },
+ "Breadway/breadpad|stable": {
+  "published": {
+   "v0.1.0": {
     "baseline": true
    },
    "v0.3.1": {
     "baseline": true
    },
-   "v0.1.0": {
+   "v0.4.0": {
+    "baseline": true
+   },
+   "v0.4.1": {
+    "baseline": true
+   },
+   "v0.5.0": {
+    "baseline": true
+   },
+   "v0.5.2": {
+    "baseline": true
+   },
+   "v0.5.3": {
+    "baseline": true
+   },
+   "v0.6.0": {
+    "baseline": true
+   },
+   "v0.6.1": {
     "baseline": true
    }
   }
  },
+ "Breadway/breadpair|breadpair|beta": {
+  "last_run_id": 52507343700
+ },
+ "Breadway/breadpair|breadpair|dev": {
+  "last_run_id": 53175601966
+ },
+ "Breadway/breadpair|breadpair|stable": {
+  "published": {}
+ },
+ "Breadway/breadpaper|beta": {
+  "last_run_id": 50312326007
+ },
+ "Breadway/breadpaper|breadpaper|beta": {
+  "last_run_id": 50312326007
+ },
+ "Breadway/breadpaper|breadpaper|dev": {
+  "last_run_id": 52919093485
+ },
+ "Breadway/breadpaper|breadpaper|stable": {
+  "published": {}
+ },
+ "Breadway/breadpaper|dev": {
+  "last_run_id": 50346707878
+ },
+ "Breadway/breadpaper|stable": {
+  "published": {}
+ },
+ "Breadway/breadram|beta": {
+  "last_run_id": 50312337058
+ },
+ "Breadway/breadram|breadram|beta": {
+  "last_run_id": 50312337058
+ },
+ "Breadway/breadram|breadram|dev": {
+  "last_run_id": 52919102663
+ },
+ "Breadway/breadram|breadram|stable": {
+  "published": {}
+ },
+ "Breadway/breadram|dev": {
+  "last_run_id": 50346722532
+ },
+ "Breadway/breadram|stable": {
+  "published": {}
+ },
+ "Breadway/breadsearch|beta": {
+  "last_run_id": 50340529562
+ },
+ "Breadway/breadsearch|breadsearch|beta": {
+  "last_run_id": 52957163892
+ },
+ "Breadway/breadsearch|breadsearch|dev": {
+  "last_run_id": 52954251214
+ },
+ "Breadway/breadsearch|breadsearch|stable": {
+  "published": {
+   "v0.1.0": {
+    "baseline": true
+   },
+   "v0.2.0": {
+    "baseline": true
+   },
+   "v0.2.1": {
+    "baseline": true
+   },
+   "v0.2.2": {
+    "baseline": true
+   },
+   "v0.2.3": {
+    "baseline": true
+   },
+   "v0.2.4": {
+    "baseline": true
+   },
+   "v0.3.0": {
+    "baseline": true
+   },
+   "v0.3.1": {
+    "baseline": true
+   },
+   "v0.3.2": {
+    "baseline": true
+   },
+   "v0.3.3": {
+    "baseline": true
+   }
+  }
+ },
+ "Breadway/breadsearch|dev": {
+  "last_run_id": 50346735134
+ },
+ "Breadway/breadsearch|stable": {
+  "published": {
+   "v0.1.0": {
+    "baseline": true
+   },
+   "v0.2.0": {
+    "baseline": true
+   },
+   "v0.2.1": {
+    "baseline": true
+   },
+   "v0.2.2": {
+    "baseline": true
+   },
+   "v0.2.3": {
+    "baseline": true
+   },
+   "v0.2.4": {
+    "baseline": true
+   },
+   "v0.3.0": {
+    "baseline": true
+   },
+   "v0.3.1": {
+    "baseline": true
+   },
+   "v0.3.2": {
+    "baseline": true
+   },
+   "v0.3.3": {
+    "baseline": true
+   }
+  }
+ },
+ "Breadway/breadshot|beta": {
+  "last_run_id": 50305423611
+ },
+ "Breadway/breadshot|breadshot|beta": {
+  "last_run_id": 50305423611
+ },
+ "Breadway/breadshot|breadshot|dev": {
+  "last_run_id": 52919121311
+ },
  "Breadway/breadshot|breadshot|stable": {
   "published": {
-   "v0.1.4": {
+   "v0.1.0": {
+    "baseline": true
+   },
+   "v0.1.1": {
     "baseline": true
    },
    "v0.1.3": {
     "baseline": true
    },
-   "v0.1.1": {
-    "baseline": true
-   },
-   "v0.1.0": {
+   "v0.1.4": {
     "baseline": true
    }
   }
  },
- "Breadway/breadpaper|breadpaper|stable": {
-  "published": {}
+ "Breadway/breadshot|dev": {
+  "last_run_id": 50346745595
  },
- "Breadway/breadcast|breadcast|stable": {
-  "published": {}
- },
- "Breadway/breadram|breadram|stable": {
-  "published": {}
- },
- "Breadway/breadbar|breadbar|stable": {
+ "Breadway/breadshot|stable": {
   "published": {
-   "v0.1.2": {
-    "baseline": true
-   },
    "v0.1.0": {
-    "baseline": true
-   },
-   "v0.4.1": {
-    "baseline": true
-   },
-   "v0.4.0": {
-    "baseline": true
-   },
-   "v0.3.3": {
-    "baseline": true
-   },
-   "v0.3.2": {
-    "baseline": true
-   },
-   "v0.3.1": {
-    "baseline": true
-   },
-   "v0.3.0": {
-    "baseline": true
-   },
-   "v0.2.4": {
-    "baseline": true
-   },
-   "v0.2.3": {
-    "baseline": true
-   },
-   "v0.2.2": {
-    "baseline": true
-   },
-   "v0.2.1": {
-    "baseline": true
-   },
-   "v0.2.0": {
-    "baseline": true
-   }
-  }
- },
- "Breadway/breadbox|breadbox|stable": {
-  "published": {
-   "v0.2.0": {
-    "baseline": true
-   },
-   "v0.1.0": {
-    "baseline": true
-   },
-   "v0.4.1": {
-    "baseline": true
-   },
-   "v0.4.0": {
-    "baseline": true
-   },
-   "v0.3.3": {
-    "baseline": true
-   },
-   "v0.3.2": {
-    "baseline": true
-   },
-   "v0.3.1": {
-    "baseline": true
-   },
-   "v0.3.0": {
-    "baseline": true
-   },
-   "v0.2.7": {
-    "baseline": true
-   },
-   "v0.2.6": {
-    "baseline": true
-   }
-  }
- },
- "Breadway/breadclip|breadclip|stable": {
-  "published": {
-   "v0.4.0": {
-    "baseline": true
-   },
-   "v0.3.0": {
-    "baseline": true
-   },
-   "v0.2.4": {
-    "baseline": true
-   },
-   "v0.2.3": {
     "baseline": true
    },
    "v0.1.1": {
     "baseline": true
    },
-   "v0.1.0": {
+   "v0.1.3": {
+    "baseline": true
+   },
+   "v0.1.4": {
     "baseline": true
    }
   }
  },
- "Breadway/breadhelp|breadhelp|stable": {
+ "Breadway/breadview|breadview|beta": {
+  "last_run_id": 0
+ },
+ "Breadway/breadview|breadview|dev": {
+  "last_run_id": 53272151514
+ },
+ "Breadway/breadview|breadview|stable": {
   "published": {}
  },
- "Breadway/breadsearch|breadsearch|stable": {
-  "published": {
-   "v0.3.3": {
-    "baseline": true
-   },
-   "v0.3.2": {
-    "baseline": true
-   },
-   "v0.3.1": {
-    "baseline": true
-   },
-   "v0.3.0": {
-    "baseline": true
-   },
-   "v0.2.4": {
-    "baseline": true
-   },
-   "v0.2.3": {
-    "baseline": true
-   },
-   "v0.2.2": {
-    "baseline": true
-   },
-   "v0.2.1": {
-    "baseline": true
-   },
-   "v0.2.0": {
-    "baseline": true
-   },
-   "v0.1.0": {
-    "baseline": true
-   }
-  }
+ "Breadway/breadweb|breadweb|dev": {
+  "last_run_id": 53250583404
  },
- "Breadway/bos-settings|bos-settings|stable": {
-  "published": {
-   "v0.10.0": {
-    "baseline": true
-   },
-   "v0.9.0": {
-    "baseline": true
-   },
-   "v0.8.2": {
-    "baseline": true
-   },
-   "v0.8.1": {
-    "baseline": true
-   },
-   "v0.8.0": {
-    "baseline": true
-   },
-   "v0.7.1": {
-    "baseline": true
-   },
-   "v0.7.0": {
-    "baseline": true
-   },
-   "v0.11.0": {
-    "at": "2026-12-29T11:21:15.936223+00:00"
-   }
-  }
+ "Breadway/bread|beta": {
+  "last_run_id": 50340558432
  },
- "Breadway/crustd|crustd|stable": {
-  "published": {}
+ "Breadway/bread|bread|beta": {
+  "last_run_id": 50340558432
+ },
+ "Breadway/bread|bread|dev": {
+  "last_run_id": 53084232844
  },
  "Breadway/bread|bread|stable": {
   "published": {
    "v0.1.0": {
     "baseline": true
    },
-   "v0.10.1": {
-    "baseline": true
-   },
    "v0.10.0": {
     "baseline": true
    },
-   "v0.9.0": {
+   "v0.10.1": {
     "baseline": true
    },
-   "v0.8.0": {
-    "baseline": true
-   },
-   "v0.7.0": {
+   "v0.6.1": {
     "baseline": true
    },
    "v0.6.6": {
     "baseline": true
    },
-   "v0.6.1": {
+   "v0.7.0": {
+    "baseline": true
+   },
+   "v0.8.0": {
+    "baseline": true
+   },
+   "v0.9.0": {
     "baseline": true
    }
   }
  },
- "Breadway/breadcrumbs|breadcrumbs|stable": {
+ "Breadway/bread|dev": {
+  "last_run_id": 50346435293
+ },
+ "Breadway/bread|stable": {
   "published": {
-   "v2.1.1": {
-    "baseline": true
-   },
    "v0.1.0": {
     "baseline": true
    },
-   "v2.2.1": {
+   "v0.10.0": {
     "baseline": true
    },
-   "v2.2.0": {
+   "v0.10.1": {
     "baseline": true
    },
-   "v2.1.8": {
+   "v0.6.1": {
     "baseline": true
    },
-   "v2.1.6": {
+   "v0.6.6": {
     "baseline": true
    },
-   "v2.1.5": {
+   "v0.7.0": {
     "baseline": true
    },
-   "v2.1.3": {
+   "v0.8.0": {
     "baseline": true
    },
-   "v2.1.2": {
-    "baseline": true
-   },
-   "v2.1.0": {
+   "v0.9.0": {
     "baseline": true
    }
   }
+ },
+ "Breadway/crustd|crustd|dev": {
+  "last_run_id": 52985549918
+ },
+ "Breadway/crustd|crustd|stable": {
+  "published": {}
+ },
+ "Breadway/crustd|dev": {
+  "last_run_id": 50346788492
+ },
+ "Breadway/crustd|stable": {
+  "published": {}
  },
  "Breadway/egress|egress-gui|dev": {
   "last_run_id": 51927123697
@@ -908,88 +983,13 @@
  "Breadway/egress|egress-gui|stable": {
   "published": {}
  },
- "Breadway/breadboard|group:dev": {
-  "last_run_id": 53146382733
- },
- "Breadway/breadboard|group:beta": {
-  "last_run_id": 50437919914
- },
- "Breadway/breadboard|group:stable": {
-  "published": {}
- },
- "Breadway/bread-ecosystem|group:dev": {
-  "last_run_id": 53247566066
- },
- "Breadway/breadbin|breadbin|dev": {
-  "last_run_id": 53249851551
- },
- "Breadway/breadbin|breadbin|beta": {
+ "Breadway/knead|knead|beta": {
   "last_run_id": 0
- },
- "Breadway/breadbin|breadbin|stable": {
-  "published": {}
- },
- "Breadway/breadcode|breadcode|dev": {
-  "last_run_id": 53249863193
- },
- "Breadway/breadcode|breadcode|beta": {
-  "last_run_id": 52446216667
- },
- "Breadway/breadcode|breadcode|stable": {
-  "published": {}
  },
  "Breadway/knead|knead|dev": {
   "last_run_id": 53249845993
  },
- "Breadway/knead|knead|beta": {
-  "last_run_id": 0
- },
  "Breadway/knead|knead|stable": {
-  "published": {}
- },
- "Breadway/breadpair|breadpair|beta": {
-  "last_run_id": 52507343700
- },
- "Breadway/breadpair|breadpair|stable": {
-  "published": {}
- },
- "Breadway/breadcalc|breadcalc|dev": {
-  "last_run_id": 53272156222
- },
- "Breadway/breadcalc|breadcalc|beta": {
-  "last_run_id": 0
- },
- "Breadway/breadcalc|breadcalc|stable": {
-  "published": {}
- },
- "Breadway/bread-ecosystem|bread-auth|dev": {
-  "last_run_id": 53272479504
- },
- "Breadway/bread-ecosystem|bread-auth|beta": {
-  "last_run_id": 53241021227
- },
- "Breadway/breadpair|breadpair|dev": {
-  "last_run_id": 53175601966
- },
- "Breadway/breadedit|breadedit|dev": {
-  "last_run_id": 53175583958
- },
- "Breadway/breadedit|breadedit|beta": {
-  "last_run_id": 0
- },
- "Breadway/breadedit|breadedit|stable": {
-  "published": {}
- },
- "Breadway/breadweb|breadweb|dev": {
-  "last_run_id": 53250583404
- },
- "Breadway/breadview|breadview|dev": {
-  "last_run_id": 53272151514
- },
- "Breadway/breadview|breadview|beta": {
-  "last_run_id": 0
- },
- "Breadway/breadview|breadview|stable": {
   "published": {}
  }
 }
